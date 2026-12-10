@@ -268,25 +268,29 @@ avec les mêmes sessions multi-appareils que le direct :
 4. Le lien utilise l’adresse réseau du PC hôte ; tous les appareils doivent être sur le même
    réseau Wi‑Fi.
 
-L'hôte reste administrateur de la session. Les statistiques de match (points, attaques,
-réception, distribution, bilans équipe et joueurs) sont couvertes par l'application
-**Stats Fast Direct** décrite ci-dessous.
+L'hôte reste administrateur de la session. L'onglet **Direct** ne présente plus
+qu'un seul mode, organisé en cinq vues :
+
+- **Match live** : saisie tactile isolée, avec configuration des joueurs et de leur poste ;
+- **Distribution** : système de saisie conservé et rapport vert P1–P6 en consultation ;
+- **Banc** : alertes tactiques hiérarchisées, indicateurs clés et joueurs sur le terrain ;
+- **Tableaux** : rapports du Direct avancé alimentés par les actions de Match live ;
+- **Comparatif** : comparaison R4, Centraux, Pointus, Passeurs et Libéros par set ou sur le match.
+
+Les anciens parcours Caméra, messagerie et tableaux Fast Direct ne font plus partie de
+l'onglet Direct. Les appareils invités disposent des rôles `stats` (saisie et consultation)
+et `bench` (consultation seule).
 
 - Données enregistrées **par session**, avec révision et fusion des modifications en
   attente après une coupure réseau.
 - Les données de démonstration du projet d'origine ne sont jamais importées.
-- Les exports Excel, les sauvegardes locales JSON et le modèle original restent
-  disponibles.
-- Les écritures Fast Direct sont refusées côté serveur pour les rôles `viewer` et
-  `camera`.
-- La caméra est visible sur l'hôte, la distribution et le banc avec les contrôles DVR ; le
-  délai vidéo est réglable directement depuis le Banc / Coach.
-- Sur le téléphone caméra, un sélecteur permet de choisir la caméra avant, arrière, USB, HDMI
-  ou virtuelle ; le changement est appliqué à chaud pendant la diffusion.
 - La prise de distribution enchaîne directement **Récep & Passe (2D) → Annonce Central →
   Distribution (2D)** : le type de service est enregistré automatiquement à `F` et le résultat
   d'attaque à `-`, ce qui supprime deux étapes de saisie et enregistre l'action dès le choix de
   la zone de distribution.
+- Les tableaux nécessitant des informations non saisies dans Match live (combinaisons
+  DataVolley, nombre de contreurs, side-out détaillé) ne sont pas présentés avec des zéros
+  fictifs.
 
 ### 📊 Application « Stats Fast Direct » (intégrée)
 

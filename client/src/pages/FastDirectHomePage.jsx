@@ -33,7 +33,7 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
       );
       setError('');
     } catch (err) {
-      setError(err?.response?.data?.error || 'Impossible de charger les sessions Fast Direct.');
+      setError(err?.response?.data?.error || 'Impossible de charger les sessions Direct.');
     } finally {
       setLoading(false);
     }
@@ -63,7 +63,7 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
     try {
       const res = await liveAPI.create({
         mode: 'fast_direct',
-        name: name.trim() || `Fast Direct · ${mainName}`,
+        name: name.trim() || `Direct · ${mainName}`,
         team1_name: mainName,
         team2_name: opponent?.name || 'Adversaire',
         home_team_id: main?.id || null,
@@ -84,12 +84,12 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
       {error && <div className="dv-flash err">{error}</div>}
 
       <div className="pk-direct-grid">
-        {/* COLONNE GAUCHE : SESSIONS FAST DIRECT & CRÉATION */}
+        {/* COLONNE GAUCHE : SESSIONS DIRECT & CRÉATION */}
         <section className="pk-showcase-box">
           <div className="pk-showcase-box-head">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <PancakeLogo size={20} />
-              <h3>Sessions Fast Direct ({activeSessions.length})</h3>
+              <h3>Sessions Direct ({activeSessions.length})</h3>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-secondary btn-sm" onClick={load}>
@@ -101,7 +101,7 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
                 onClick={() => setShowCreate((value) => !value)}
               >
                 <Plus size={14} />
-                {showCreate ? 'Masquer la création' : 'Nouvelle session Fast Direct'}
+                {showCreate ? 'Masquer la création' : 'Nouvelle session Direct'}
               </button>
             </div>
           </div>
@@ -129,7 +129,7 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
                     letterSpacing: '0.05em',
                   }}
                 >
-                  Héberger une nouvelle session Fast Direct sur ce poste
+                  Héberger une nouvelle session Direct sur ce poste
                 </div>
 
                 <div className="pk-direct-form-grid">
@@ -200,7 +200,7 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
                   border: '1px dashed #2e2e38',
                 }}
               >
-                Chargement des sessions Fast Direct…
+                Chargement des sessions Direct…
               </div>
             ) : activeSessions.length === 0 ? (
               <div
@@ -212,8 +212,8 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
                   border: '1px dashed #2e2e38',
                 }}
               >
-                Aucune session Fast Direct active. Cliquez sur{' '}
-                <strong style={{ color: '#e8c98f' }}>« + Nouvelle session Fast Direct »</strong> pour
+                Aucune session Direct active. Cliquez sur{' '}
+                <strong style={{ color: '#e8c98f' }}>« + Nouvelle session Direct »</strong> pour
                 lancer un direct depuis ce poste.
               </div>
             ) : (
@@ -311,7 +311,7 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
             <div className="pk-direct-step">
               <span className="pk-direct-step-num">2</span>
               <div>
-                Copiez le lien de l’appareil souhaité : <strong style={{ color: '#fff' }}>Appareil Stats</strong> (tous onglets), <strong style={{ color: '#fff' }}>Banc (Tablette)</strong> ou <strong style={{ color: '#fff' }}>Caméra</strong>.
+                Copiez le lien de l’appareil souhaité : <strong style={{ color: '#fff' }}>Appareil Stats</strong> (saisie et consultation) ou <strong style={{ color: '#fff' }}>Banc (Tablette)</strong> (consultation seule).
               </div>
             </div>
             <div className="pk-direct-step">
@@ -338,10 +338,10 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
           <div className="pk-mode-header-left">
             <PancakeLogo size={56} />
             <div>
-              <h1 className="pk-mode-header-title">Direct · Stats en direct faciles</h1>
+              <h1 className="pk-mode-header-title">Direct</h1>
               <p className="pk-mode-header-sub">
-                3 appareils reliés en direct : Stats (Distribution + Autres stats + Caméra), Banc
-                tablette (P1–P6 &amp; Stats) et Caméra terrain.
+                Un seul mode en direct : Match live tactile, Distribution, Banc, Tableaux avancés
+                et Comparatif par poste.
               </p>
             </div>
           </div>

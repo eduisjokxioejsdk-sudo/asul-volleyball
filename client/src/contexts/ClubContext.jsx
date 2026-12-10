@@ -18,7 +18,7 @@ function detailRedirectPath(pathname) {
     }
   }
   if (/^\/trajectories\/.+/.test(pathname)) return '/trajectories';
-  if (/^\/live\/.+/.test(pathname)) return '/direct?tab=advanced';
+  if (/^\/live\/.+/.test(pathname)) return '/direct';
   if (/^\/fast-direct\/(?!join\/).+/.test(pathname)) return '/direct';
   return null;
 }

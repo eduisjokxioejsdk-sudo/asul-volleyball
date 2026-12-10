@@ -20,6 +20,7 @@ export default function FastDirectStatsPane({
   awayTeam = null,
   readOnly = false,
   active = true,
+  inputOnly = false,
 }) {
   const sessionId = session?.id || '';
   const containerRef = useRef(null);
@@ -60,11 +61,11 @@ export default function FastDirectStatsPane({
 
   const iframeUrl = useMemo(() => {
     const base = import.meta.env?.BASE_URL || '/';
-    const mode = readOnly ? 'bench' : 'live';
+    const mode = readOnly ? 'bench' : inputOnly ? 'input' : 'live';
     return `${base}stats-fast-direct/index.html?mode=${mode}&session=${encodeURIComponent(
       sessionId
     )}&theme=dark`;
-  }, [readOnly, sessionId]);
+  }, [inputOnly, readOnly, sessionId]);
 
   const postToIframe = useCallback(
     (payload) => {
@@ -357,7 +358,7 @@ export default function FastDirectStatsPane({
       ref={containerRef}
       className={`flex flex-1 flex-col bg-slate-950 ${active ? '' : 'hidden'}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-1.5">
+      <div className={`${inputOnly ? 'hidden' : 'flex'} flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-1.5`}>
         <div className="flex items-center gap-2">
           <span
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-black ${
@@ -433,7 +434,7 @@ export default function FastDirectStatsPane({
       <iframe
         key={reloadKey}
         ref={iframeRef}
-        title={readOnly ? 'Stats du match (Banc)' : 'Stats Fast Direct (Volley Stats)'}
+        title={readOnly ? 'Stats du match (Banc)' : 'Match live · saisie tactile'}
         src={iframeUrl}
         onLoad={() => {
           iframeReadyRef.current = true;
@@ -454,7 +455,7 @@ export default function FastDirectStatsPane({
           }
         }}
         className="w-full flex-1 border-0 bg-[#0b1220]"
-        style={{ minHeight: readOnly ? 'calc(100vh - 150px)' : 'calc(100vh - 108px)' }}
+        style={{ minHeight: inputOnly ? 'calc(100vh - 120px)' : readOnly ? 'calc(100vh - 150px)' : 'calc(100vh - 108px)' }}
       />
     </div>
   );

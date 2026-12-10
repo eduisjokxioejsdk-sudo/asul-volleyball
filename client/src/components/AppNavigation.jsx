@@ -72,13 +72,12 @@ const TABS = [
     key: 'direct',
     path: '/direct',
     label: 'Direct',
-    hint: 'Stats en direct faciles & Stats en direct avancées',
+    hint: 'Direct — Match live, Distribution, Banc, Tableaux et Comparatif',
     isActive: (p) =>
       p === '/direct' ||
       p.startsWith('/direct/') ||
       p === '/fast-direct' ||
-      p.startsWith('/fast-direct/') ||
-      p.startsWith('/live/'),
+      p.startsWith('/fast-direct/'),
   },
   {
     key: 'video-center',

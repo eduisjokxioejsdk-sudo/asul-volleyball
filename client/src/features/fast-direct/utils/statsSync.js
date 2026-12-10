@@ -244,6 +244,7 @@ function mapTeamRoster(team, prefix = 'p') {
       first,
       name,
       starter: index < 6,
+      role: player?.role || 'universal',
     };
   });
 }

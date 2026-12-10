@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
-  Camera,
   Check,
   Code2,
   Copy,
@@ -16,31 +15,23 @@ const ROLE_LINKS = [
   {
     id: 'stats',
     label: 'Appareil Stats',
-    description: 'Distribution, Autres stats et Caméra (accès à tous les onglets)',
+    description: 'Saisie Match live, Distribution, Banc, Tableaux et Comparatif',
     icon: BarChart3,
     tone: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200',
   },
   {
     id: 'bench',
     label: 'Banc (Tablette)',
-    description: 'Distribution adverse P1–P6 et Stats en direct',
+    description: 'Consultation en lecture seule : Distribution, Banc, Tableaux, Comparatif',
     icon: Tablet,
     tone: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
-  },
-  {
-    id: 'camera',
-    label: 'Caméra',
-    description: 'Filmer le terrain en direct',
-    icon: Camera,
-    tone: 'border-rose-500/40 bg-rose-500/10 text-rose-200',
   },
 ];
 
 export function normalizeFastDirectRole(role) {
   const raw = String(role || '').trim().toLowerCase();
   if (raw === 'stats' || raw === 'distribution' || raw === 'statistician') return 'stats';
-  if (raw === 'camera') return 'camera';
-  if (raw === 'bench' || raw === 'viewer') return 'bench';
+  if (raw === 'bench' || raw === 'viewer' || raw === 'camera') return 'bench';
   return 'bench';
 }
 

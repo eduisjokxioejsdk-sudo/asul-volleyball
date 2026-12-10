@@ -70,7 +70,7 @@ const MODES = [
     num: '07',
     key: 'direct',
     title: 'Direct',
-    desc: 'Stats en direct faciles (Fast Direct, tablettes & caméra) et stats en direct avancées (Play-by-Play collaboratif).',
+    desc: 'Un seul mode en direct : saisie tactile Match live, distribution, banc, tableaux avancés et comparatif par poste.',
     cta: 'Ouvrir Direct',
     accent: '#e11d48',
     path: '/direct',

@@ -100,7 +100,7 @@ body.bench-ro .bt{pointer-events:none;cursor:default}
 </style></head><body>
 <nav id="nav"></nav><main id="app"></main><div id="toast"></div>
 <script>
-const PARAMS=new URLSearchParams(location.search),FD_SESSION=PARAMS.get("session")||"",FD_MODE=PARAMS.get("mode")||"",FD_BENCH=FD_MODE==="bench",FD_LIVE=Boolean(FD_SESSION&&(FD_MODE==="live"||FD_MODE==="bench")),FD_THEME=PARAMS.get("theme");
+const PARAMS=new URLSearchParams(location.search),FD_SESSION=PARAMS.get("session")||"",FD_MODE=PARAMS.get("mode")||"",FD_BENCH=FD_MODE==="bench",FD_INPUT=FD_MODE==="input",FD_LIVE=Boolean(FD_SESSION&&(FD_MODE==="live"||FD_MODE==="bench"||FD_MODE==="input")),FD_THEME=PARAMS.get("theme");
 if(FD_THEME==="dark"||FD_THEME==="light")document.documentElement.dataset.theme=FD_THEME;
 if(FD_BENCH)document.body.classList.add("bench-ro");
 const CATS=[["S","SERVICE",["S#","S+","S!","S0","S-","S="]],["ATT","ATTAQUE",["ATT#","ATT+","ATT0","ATT/","ATT="]],["C","BLOC",["C#","C+","C0","C="]],["R","RÉCEPTION",["R#","R+","R0","R!","R-","R="]],["D","DÉFENSE",["D#","D0","D-","D="]],["REL","RELANCE",["REL#","REL0","REL-","REL="]]];
@@ -111,7 +111,7 @@ const KEY=FD_SESSION?"volley_stats_fd_"+FD_SESSION:"volley_stats_v1",uid=()=>Dat
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fm=x=>x.toFixed(1).replace(".",","),pc=(n,d)=>d?fm(100*n/d)+" %":"—";
 const COL={"#":"g","+":"g2","!":"y","0":"n","-":"o","/":"o","=":"r"};
-let ui={tab:FD_BENCH?"team":"live",set:0,cat:"",open:false};
+let ui={tab:FD_BENCH?"team":FD_INPUT?"fast":"live",set:0,cat:"",open:false};
 const DEMO=[[1,"Adrien","V."],[3,"Marcus","S."],[4,"Romain","R."],[5,"Quentin","C."],[6,"Paul","D."],[7,"Steve","A."],[16,"Isbel","M."],[21,"Hippolyte","C."],[33,"Tristan","G."],[69,"Matchello","G."],[29,"Corentin","B."],[9,"Hugo","P."],[2,"Esteban","H."],[8,"Loan","L."],[11,"Nathan","G."],[10,"Jessim","B."],[12,"Allessandro","F."]].map((d,i)=>({id:uid()+i,num:d[0],first:d[1],name:d[2],starter:i<6}));
 const newMatch=()=>({id:uid(),us:"Notre équipe",opp:"Adversaire",date:new Date().toISOString().slice(0,10),place:"",set:1,scores:[{u:0,o:0}],adv:{s:0,a:0,d:0}});
 const defOpp=()=>Array.from({length:14},(_,i)=>({id:"o"+uid()+i,num:String(i+1),first:"Adv",name:""}));
@@ -139,7 +139,9 @@ function offers(D,m,set){const x=ind(m["*"]),p=pts(D,set),a=advTot(D,set);return
 const cell=x=>Array.isArray(x)?`${x[0]}<small>${x[1]}</small>`:esc(x);
 const tbl=(h,r,f)=>`<div class=ts><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${r.map(a=>`<tr>${a.map(x=>`<td>${cell(x)}</td>`).join("")}</tr>`).join("")}${f?`<tr class=f>${f.map(x=>`<td>${cell(x)}</td>`).join("")}</tr>`:""}</tbody></table></div>`;
 const banner=D=>`<div class=ban>${D.logo?`<img src="${D.logo.d}" style="height:56px">`:""}<span>${esc(D.match.us)} vs ${esc(D.match.opp)}</span></div>`;
-const bar=()=>FD_BENCH
+const bar=()=>FD_INPUT
+ ?`<div class=bar><button class="tb cur" data-a=tab data-v=fast>Match live</button><button class=tb data-a=names>⚙ Match &amp; joueurs</button><span class=ro-badge style="border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.14);color:#10b981">● Saisie tactile</span></div>`
+ :FD_BENCH
  ?`<div class=bar>${BENCH_TABS.map(t=>`<button class="tb ${ui.tab===t[0]?"cur":""}" data-a=tab data-v=${t[0]}>${t[1]}</button>`).join("")}<button class=tb data-a=xls>Export Excel</button><button class=tb data-a=xlso>Excel adverse</button><button class=tb data-a=pdf>PDF</button><button class=tb data-a=theme title="Changer de thème">☀/🌙</button><span class=ro-badge>● En direct · lecture seule</span></div>`
  :`<div class=bar>${[["live","Récap match"],["fast","Match live"],["opp","Match adverse"],["oppm","⚙ Match & joueurs adverses"],["team","Statistiques équipe"],["pl","Statistiques joueurs"],["grid","Grille originale"],["hist","Historique"]].map(t=>`<button class="tb ${ui.tab===t[0]?"cur":""}" data-a=tab data-v=${t[0]}>${t[1]}</button>`).join("")}<button class="tb on" data-a=endsave>Terminer et sauvegarder</button><button class=tb data-a=bak>Sauvegarder (fichier)</button><button class=tb data-a=restore>Restaurer</button><button class=tb data-a=names>⚙ Match &amp; joueurs</button><button class=tb data-a=xls>Export Excel</button><button class=tb data-a=xlso>Excel adverse</button><button class="tb ${ui.rz?"on":""}" data-a=rz>${ui.rz?"Confirmer la remise à zéro ?":"Remise à zéro"}</button><button class=tb data-a=theme title="Changer de thème">☀/🌙</button><input type=file id=imp accept=".json" hidden data-f=imp></div>`;
 const setBar=()=>{const n=S.match.scores.length;return`<div class=row><span>Période :</span>${[0,...S.match.scores.map((_,i)=>i+1)].map(i=>`<button class="tb ${ui.set===i?"on":""}" data-a="sf" data-v="${i}">${i?"Set "+i:"Match"}</button>`).join("")}</div>`};
@@ -198,8 +200,8 @@ function hist(){const acts=S.actions.slice().reverse();
  return`<h2>ACTIONS DU MATCH (${acts.length})</h2><div class=ts><table><tr><th>Heure<th>Set<th>Joueur<th>Catégorie<th>Notation<th>Zone${FD_BENCH?"":"<th>"}</tr>${acts.map(a=>{const ls=LS(a.k);return FD_BENCH?`<tr><td>${new Date(a.ts).toLocaleTimeString("fr-FR")}<td>Set ${a.set}<td>${esc(a.num||(a.k==="DIV"?"Équipe":""))}<td>${a.k}<td>${esc(a.r)}<td>${esc(a.z||"")}</tr>`:`<tr><td>${new Date(a.ts).toLocaleTimeString("fr-FR")}<td><select data-f=as data-i=${a.id}>${S.match.scores.map((_,i)=>`<option ${a.set===i+1?"selected":""}>${i+1}</option>`).join("")}</select><td>${esc(a.num||(a.k==="DIV"?"Équipe":""))}<td>${a.k}<td><select data-f=ar data-i=${a.id}>${ls.map(l=>`<option ${l===a.r?"selected":""}>${l}</option>`).join("")}</select><td>${esc(a.z||"")}<td><button class=tb data-a=dela data-i=${a.id}>Suppr.</button></tr>`}).join("")}</table></div>
  ${ohist()}<h2>EXPORTS &amp; SAUVEGARDE</h2><div class=row><button class=tb data-a=pdf>Exporter en PDF</button><button class=tb data-a=csv>Export CSV</button><button class=tb data-a=xls>Export Excel</button><button class=tb data-a=xlso>Excel adverse</button><button class=tb data-a=bak>Sauvegarde (JSON)</button>${FD_BENCH?"":`<button class=tb data-a=restore>Restaurer…</button>`}</div>
  <h2>ANCIENS MATCHS</h2>${S.archive.length?S.archive.map(a=>`<div class=box>${esc(a.match.date)} · ${esc(a.match.us)} vs ${esc(a.match.opp)} (${pts(a,0).u}-${pts(a,0).o}) · ${a.actions.length} actions <div class=row>${FD_BENCH?"":`<button class=tb data-a=oa data-i=${a.match.id}>Rouvrir</button>`}<button class=tb data-a=pdf data-i=${a.match.id}>PDF</button><button class=tb data-a=xls data-i=${a.match.id}>Excel</button><button class=tb data-a=xlso data-i=${a.match.id}>Excel adverse</button>${FD_BENCH?"":`<button class=tb data-a=da data-i=${a.match.id}>Supprimer</button>`}</div></div>`).join(""):"<small>Aucun match archivé.</small>"}`}
-function render(){if(FD_BENCH&&!["team","pl","grid","live","opp","hist"].includes(ui.tab))ui.tab="team";const sx=$("#cards")?.scrollLeft||0,sy=scrollY;$("#nav").innerHTML=bar();
- $("#app").innerHTML={live,fast,opp:oppv,oppm:oppSetup,team,pl:players,grid,hist}[ui.tab]();if($("#cards"))$("#cards").scrollLeft=sx;scrollTo(0,sy)}
+function render(){if(FD_INPUT&&ui.tab!=="fast")ui.tab="fast";if(FD_BENCH&&!["team","pl","grid","live","opp","hist"].includes(ui.tab))ui.tab="team";const sx=$("#cards")?.scrollLeft||0,sy=scrollY;$("#nav").innerHTML=bar();
+ $("#app").innerHTML=FD_INPUT?(ui.open?fastSettings():fast()):({live,fast,opp:oppv,oppm:oppSetup,team,pl:players,grid,hist}[ui.tab]());if($("#cards"))$("#cards").scrollLeft=sx;scrollTo(0,sy)}
 /* ===== EXPORTS ===== */
 async function saveFile(name,data){try{const d=await window.claude?.use("downloads");if(d){await d.save({filename:name,data});return}}catch(e){if(e&&e.code==="declined")return}
  const u=URL.createObjectURL(data),a=document.createElement("a");a.href=u;a.download=name;a.click()}
@@ -284,6 +286,14 @@ async function xls(D,opp){if(opp)D=oppView(D);if(!window.ExcelJS){toast("Bibliot
  w=wb.addWorksheet("Actions");w.addRows([["Heure","Set","N°","Catégorie","Notation"],...D.actions.map(a=>[a.ts,a.set,a.num,a.k,a.r])]);w.getRow(1).font={bold:true};w.getColumn(1).width=26;
  const buf=await wb.xlsx.writeBuffer();await saveFile(`stats_${opp?"adverse_":""}${D.match.us}_vs_${D.match.opp}_${D.match.date}.xlsx`.replace(/\s+/g,"_"),new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}))}
 const csvT=t=>new Blob(["\ufeff"+t],{type:"text/csv"});
+const FAST_ROLES=[["outside","R4"],["middle","Central"],["opposite","Pointu"],["setter","Passeur"],["libero","Libéro"],["universal","Polyvalent"]];
+const roleSelect=(p,form)=>`<select data-f=${form} data-p=${p.id} data-k=role>${FAST_ROLES.map(([v,l])=>`<option value="${v}" ${((p.role||"universal")===v)?"selected":""}>${l}</option>`).join("")}</select>`;
+function fastSettings(){const m=S.match;const f=(k,v,t="text")=>`<input type=${t} value="${esc(v)}" data-f=m data-k=${k}>`;
+ return `<div class=box><div class=row><strong>MATCH EN COURS</strong> Nous ${f("us",m.us)} Adversaire ${f("opp",m.opp)} Date ${f("date",m.date,"date")} Lieu ${f("place",m.place)}</div>
+ <h2>JOUEURS &amp; POSTES</h2>${S.players.map(p=>`<div class="row prow" data-pid=${p.id}><span class=hd draggable=true data-dp=${p.id} title="Glisser pour changer de place">☰</span><button class=tb data-a=mv data-d=-1 data-p=${p.id}>▲</button><button class=tb data-a=mv data-d=1 data-p=${p.id}>▼</button><input size=3 value="${esc(p.num)}" data-f=p data-p=${p.id} data-k=num placeholder="N°"><input size=9 value="${esc(p.first)}" data-f=p data-p=${p.id} data-k=first placeholder="Prénom"><input size=9 value="${esc(p.name)}" data-f=p data-p=${p.id} data-k=name placeholder="Nom">${roleSelect(p,"p")}<label><input type=checkbox ${p.starter?"checked":""} data-f=p data-p=${p.id} data-k=starter> titulaire</label><button class=tb data-a=delp data-p=${p.id}>Suppr.</button></div>`).join("")}
+ <div class=row><button class=tb data-a=addp>+ Joueur / remplaçant</button><button class=tb data-a=newm>Nouveau match (archive l’actuel)</button></div>
+ <h2>JOUEURS ADVERSES</h2>${S.opp.map(p=>`<div class=row><button class=tb data-a=opmv data-d=-1 data-p=${p.id}>▲</button><button class=tb data-a=opmv data-d=1 data-p=${p.id}>▼</button><input size=3 value="${esc(p.num)}" data-f=op data-p=${p.id} data-k=num placeholder="N°"><input size=9 value="${esc(p.first)}" data-f=op data-p=${p.id} data-k=first placeholder="Prénom"><input size=9 value="${esc(p.name)}" data-f=op data-p=${p.id} data-k=name placeholder="Nom">${roleSelect(p,"op")}<label><input type=checkbox ${p.starter?"checked":""} data-f=op data-p=${p.id} data-k=starter> titulaire</label><button class=tb data-a=delop data-p=${p.id}>Suppr.</button></div>`).join("")}
+ <div class=row><button class=tb data-a=addop>+ Joueur adverse</button><button class=tb data-a=names>Fermer</button></div></div>`}
 /* ===== ACTIONS ===== */
 const arch=()=>{if(S.actions.length||S.oact.length)S.archive.unshift({match:S.match,players:S.players,actions:S.actions,logo:S.logo,opp:S.opp,oact:S.oact})};
 function demo(){arch();S.match=newMatch();S.match.us="ASUL";S.match.opp="Le Pradet";S.actions=[];S.oact=[];S.match.scores=[{u:25,o:20},{u:25,o:23}];const w={"#":2,"+":2,"!":1,"0":3,"-":2,"=":1};
@@ -294,7 +304,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
  case"hit":S.actions.push({id:uid(),pid:d.p,num:S.players.find(p=>p.id===d.p).num,k:d.k,r:d.r,set:m.set,ts:new Date().toISOString()});break;
  case"undo":{const A=S.actions.map((a,i)=>[a,i]).filter(x=>x[0].set===m.set),B=S.oact.map((a,i)=>[a,i]).filter(x=>x[0].set===m.set),la=A[A.length-1],lb=B[B.length-1];if(!la&&!lb)return toast("Rien à annuler");if(lb&&(!la||lb[0].ts>la[0].ts)){unsc(lb[0]);S.oact.splice(lb[1],1)}else{unsc(la[0]);S.actions.splice(la[1],1)}}break;
  case"endsave":if(!S.actions.length&&!S.oact.length){toast("Aucune action à sauvegarder");r=false;break}m.done=true;arch();S.match=newMatch();S.match.us=m.us;S.match.opp=m.opp;S.actions=[];S.oact=[];ui.tab="hist";toast("Match sauvegardé dans l’historique");break;
- case"names":ui.open=!(ui.tab==="live"&&ui.open);ui.tab="live";break;
+ case"names":ui.open=!ui.open;if(!FD_INPUT)ui.tab="live";break;
  case"rz":if(!ui.rz){ui.rz=true;break}ui.rz=false;S.actions=[];S.oact=[];m.scores=[{u:0,o:0}];m.set=1;m.done=false;m.adv={s:0,a:0,d:0};toast("Match remis à zéro");break;
  case"xls":await xls(d.i?S.archive.find(x=>x.match.id===d.i):S);r=false;break;
  case"xlso":await xls(d.i?S.archive.find(x=>x.match.id===d.i):S,true);r=false;break;

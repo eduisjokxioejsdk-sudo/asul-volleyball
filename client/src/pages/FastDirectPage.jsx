@@ -1,16 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { liveAPI, teamsAPI } from '../services/api';
-import FastDirectStatsShell from '../features/fast-direct/FastDirectStatsShell';
-import FastDirectBench from '../features/fast-direct/components/FastDirectBench';
-import FastDirectCameraBigView from '../features/fast-direct/components/FastDirectCameraBigView';
-import FastDirectCameraPage from '../features/fast-direct/components/FastDirectCameraPage';
+import UnifiedDirectWorkspace from '../features/fast-direct/UnifiedDirectWorkspace';
 import { normalizeFastDirectRole } from '../features/fast-direct/components/FastDirectJoinLinks';
 import '../features/fast-direct/fast-direct.css';
 
 export function resolveDeviceMode(memberRole, requestedView) {
   const role = String(memberRole || '').trim().toLowerCase();
-  if (role === 'camera') return 'camera';
   const isEditor = ['stats', 'statistician', 'distribution'].includes(role);
   if (isEditor) {
     if (requestedView) return normalizeFastDirectRole(requestedView);
@@ -76,7 +72,7 @@ function buildInitialData(session, team) {
 
 export default function FastDirectPage({ user, onLogout }) {
   const { sessionId } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [homeTeam, setHomeTeam] = useState(null);
@@ -141,7 +137,7 @@ export default function FastDirectPage({ user, onLogout }) {
   if (loading) {
     return (
       <div className="fast-direct-root flex min-h-screen items-center justify-center bg-slate-950 text-sm text-slate-400">
-        Chargement de la session Fast Direct…
+        Chargement de la session Direct…
       </div>
     );
   }
@@ -155,7 +151,7 @@ export default function FastDirectPage({ user, onLogout }) {
           onClick={() => navigate('/fast-direct')}
           className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-black text-white"
         >
-          Retour à Fast Direct
+          Retour à Direct
         </button>
       </div>
     );
@@ -165,40 +161,17 @@ export default function FastDirectPage({ user, onLogout }) {
 
   const { session, me } = data;
   const memberRole = me?.role || 'bench';
-  const isEditor = ['stats', 'statistician', 'distribution'].includes(memberRole);
-  const requestedView = String(searchParams.get('view') || '').trim().toLowerCase();
-
-  // Caméra en grand dans son propre onglet (bouton « Caméra » du Banc).
-  if (requestedView === 'camera-live') {
-    return <FastDirectCameraBigView session={session} />;
-  }
-
   const deviceMode = resolveDeviceMode(memberRole, searchParams.get('view'));
 
-  if (deviceMode === 'camera') {
-    return <FastDirectCameraPage session={session} />;
-  }
-
-  if (deviceMode === 'bench') {
-    return (
-      <FastDirectBench
-        session={session}
-        homeTeam={homeTeam}
-        awayTeam={awayTeam}
-        canSwitchToStats={isEditor}
-        onSwitchToStats={() => setSearchParams({ view: 'stats' })}
-      />
-    );
-  }
-
   return (
-    <FastDirectStatsShell
+    <UnifiedDirectWorkspace
       session={session}
       user={user}
-      initialData={initialData}
+      onLogout={onLogout}
       homeTeam={homeTeam}
       awayTeam={awayTeam}
-      onLogout={onLogout}
+      initialData={initialData}
+      deviceRole={deviceMode}
     />
   );
 }

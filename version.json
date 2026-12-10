@@ -1,8 +1,23 @@
 {
-  "version": "3.26.1",
-  "releasedAt": "2026-11-23",
+  "version": "3.27.0",
+  "releasedAt": "2026-12-10",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.0",
+      "date": "2026-12-10",
+      "title": "Direct unique : saisie tactile, banc avancé et comparatif par poste",
+      "items": [
+        "L'onglet Direct ne propose plus qu'un seul mode : Match live, Distribution, Banc, Tableaux et Comparatif, avec un en-tête commun et le score toujours visible",
+        "Match live conserve la saisie tactile rapide et isole uniquement les commandes utiles au match ; les postes des joueurs sont désormais disponibles dans la configuration pour alimenter les comparaisons",
+        "La Distribution conserve exactement le système de saisie actuel et propose une consultation au format du document vert, avec rotation P1 à P6, terrain de distribution et organisation offensive",
+        "Le Banc reprend l'esprit du Direct avancé : alertes tactiques triées par priorité, chiffre principal en grand, conséquence et recommandation, échantillon affiché et indicateurs clés des deux équipes",
+        "Les tableaux du Direct avancé sont de nouveau utilisés en consultation et alimentés automatiquement par les actions de Match live, sans fabrication des informations non saisies",
+        "Nouvel onglet Comparatif avec une vue R4, Centraux, Pointus, Passeurs et Libéros : réception service, attaque, bloc, défense, fautes et bilan par joueur, filtrables par set",
+        "Suppression des anciens parcours Caméra, messagerie, tableaux Fast Direct, grille originale et statistiques historiques de l'onglet Direct, ainsi que du double choix de mode",
+        "Validation : build de production, suite Fast Direct complète, tests de distribution, DataVolley et contrôles de rendu des nouvelles vues, tous sans erreur"
+      ]
+    },
     {
       "version": "3.26.1",
       "date": "2026-11-23",

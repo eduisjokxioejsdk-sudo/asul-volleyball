@@ -75,12 +75,6 @@ const state = {
 };
 
 try {
-  const table = (await vite.ssrLoadModule('/src/features/fast-direct/components/FastDirectDataTable.jsx')).default;
-  const tableHtml = renderToString(
-    React.createElement(table, { rows: state.rows, setterList: state.setterList })
-  );
-  check('tableau de consultation rendu', tableHtml.includes('ASUL') && tableHtml.includes('lecture seule'));
-
   const tabletSaisie = (await vite.ssrLoadModule('/src/features/fast-direct/components/TabletSaisieView.jsx')).default;
   const tabletHtml = renderToString(
     React.createElement(tabletSaisie, {
@@ -130,9 +124,9 @@ try {
       workspaceHtml.includes('ABC234')
   );
 
-  const statsShell = (await vite.ssrLoadModule('/src/features/fast-direct/FastDirectStatsShell.jsx')).default;
-  const statsShellHtml = renderToString(
-    React.createElement(MemoryRouter, null, React.createElement(statsShell, {
+  const unified = (await vite.ssrLoadModule('/src/features/fast-direct/UnifiedDirectWorkspace.jsx')).default;
+  const unifiedStatsHtml = renderToString(
+    React.createElement(MemoryRouter, null, React.createElement(unified, {
       session,
       user: { id: 1, name: 'Test' },
       initialData: {
@@ -142,28 +136,25 @@ try {
         sheetConfigs: [],
         teamLineup: {},
       },
+      deviceRole: 'stats',
     }))
   );
   check(
-    'coque Appareil Stats rendue avec les 3 onglets',
-    statsShellHtml.includes('Distribution') &&
-      statsShellHtml.includes('Autres stats') &&
-      statsShellHtml.includes('Caméra') &&
-      statsShellHtml.includes('ABC234')
+    'workspace Direct unique avec les 5 onglets',
+    ['Match live', 'Distribution', 'Banc', 'Tableaux', 'Comparatif'].every((label) =>
+      unifiedStatsHtml.includes(label)
+    ) &&
+      !unifiedStatsHtml.includes('Caméra') &&
+      !unifiedStatsHtml.includes('Stats en direct avancées')
   );
 
   const statsPane = (await vite.ssrLoadModule('/src/features/fast-direct/components/FastDirectStatsPane.jsx')).default;
   const statsPaneLiveHtml = renderToString(
-    React.createElement(statsPane, { session, readOnly: false, active: true })
-  );
-  const statsPaneBenchHtml = renderToString(
-    React.createElement(statsPane, { session, readOnly: true, active: true })
+    React.createElement(statsPane, { session, readOnly: false, active: true, inputOnly: true })
   );
   check(
-    'panneau Stats Fast Direct rendu en mode live et banc',
-    statsPaneLiveHtml.includes('mode=live&amp;session=fd_render') &&
-      statsPaneBenchHtml.includes('mode=bench&amp;session=fd_render') &&
-      statsPaneBenchHtml.includes('Consultation seule')
+    'saisie Match live isolée dans le Direct',
+    statsPaneLiveHtml.includes('mode=input&amp;session=fd_render')
   );
 
   const linksModule = await vite.ssrLoadModule(
@@ -175,18 +166,17 @@ try {
       'http://192.168.1.42:3001'
   );
   check(
-    'liens des 3 appareils générés (stats, bench, camera)',
+    'liens des 2 appareils générés (stats, banc)',
     linksModule.buildFastDirectInviteUrl('http://192.168.1.42:3001', 'ABC234', 'stats') ===
       'http://192.168.1.42:3001/fast-direct/join/ABC234?role=stats' &&
       linksModule.buildFastDirectInviteUrl('http://192.168.1.42:3001', 'ABC234', 'bench') ===
-        'http://192.168.1.42:3001/fast-direct/join/ABC234?role=bench' &&
-      linksModule.buildFastDirectInviteUrl('http://192.168.1.42:3001', 'ABC234', 'camera') ===
-        'http://192.168.1.42:3001/fast-direct/join/ABC234?role=camera'
+        'http://192.168.1.42:3001/fast-direct/join/ABC234?role=bench'
   );
   check(
-    'anciens alias distribution / viewer normalisés',
+    'anciens alias distribution / viewer / camera normalisés',
     linksModule.normalizeFastDirectRole('distribution') === 'stats' &&
-      linksModule.normalizeFastDirectRole('viewer') === 'bench'
+      linksModule.normalizeFastDirectRole('viewer') === 'bench' &&
+      linksModule.normalizeFastDirectRole('camera') === 'bench'
   );
 
   const shareHtml = renderToString(
@@ -202,8 +192,8 @@ try {
     }))
   );
   check(
-    'accueil Fast Direct rendu',
-    homeHtml.includes('Fast Direct') &&
+    'accueil Direct rendu',
+    homeHtml.includes('Direct') &&
       homeHtml.includes('Aucun code à saisir') &&
       !homeHtml.includes('placeholder="CODE"'),
     homeHtml.slice(0, 300)
@@ -233,76 +223,37 @@ try {
       onLogout: noop,
     }))
   );
-  check('page de session rendue pendant le chargement', pageHtml.includes('Chargement de la session Fast Direct'));
+  check('page de session rendue pendant le chargement', pageHtml.includes('Chargement de la session Direct'));
   check(
     'résolution des rôles et vues d’appareils',
     pageModule.resolveDeviceMode('statistician', 'bench') === 'bench' &&
       pageModule.resolveDeviceMode('stats', '') === 'stats' &&
       pageModule.resolveDeviceMode('bench', 'stats') === 'bench' &&
       pageModule.resolveDeviceMode('viewer', 'stats') === 'bench' &&
-      pageModule.resolveDeviceMode('camera', 'stats') === 'camera'
+      pageModule.resolveDeviceMode('camera', 'stats') === 'bench'
   );
 
-  const bench = (await vite.ssrLoadModule('/src/features/fast-direct/components/FastDirectBench.jsx')).default;
-  const benchHtml = renderToString(
-    React.createElement(MemoryRouter, null, React.createElement(bench, {
+  const benchWorkspaceHtml = renderToString(
+    React.createElement(MemoryRouter, null, React.createElement(unified, {
       session,
       user: { id: 1, name: 'Test' },
-      role: 'bench',
-      onLogout: noop,
+      initialData: {
+        rows: [],
+        matchList: ['ASUL'],
+        setterList: [{ code: '6', name: 'PAUL' }],
+        sheetConfigs: [],
+        teamLineup: {},
+      },
+      deviceRole: 'bench',
     }))
   );
   check(
-    'banc tablette Fast Direct rendu avec exactement 2 onglets et P1–P6',
-    benchHtml.includes('Banc · lecture seule') &&
-      benchHtml.includes('Distribution P1–P6') &&
-      benchHtml.includes('>Stats<') &&
-      benchHtml.includes('P1') &&
-      benchHtml.includes('P6') &&
-      benchHtml.includes('mode=bench&amp;session=fd_render')
-  );
-
-  const cameraPanel = (await vite.ssrLoadModule('/src/components/LiveCameraPanel.jsx')).default;
-  const panelHtml = renderToString(
-    React.createElement(cameraPanel, {
-      sessionId: session.id,
-      active: false,
-      delay: 10,
-      canChangeDelay: true,
-      onDelayChange: noop,
-      canStartLocal: false,
-    })
-  );
-  check('sélecteur de délai disponible pour le banc', panelHtml.includes('Délai'));
-
-  const cameraPage = (await vite.ssrLoadModule('/src/features/fast-direct/components/FastDirectCameraPage.jsx')).default;
-  const cameraHtml = renderToString(
-    React.createElement(MemoryRouter, null, React.createElement(cameraPage, { session }))
-  );
-  check(
-    'écran caméra rendu avec sélecteur de périphérique',
-    cameraHtml.includes('Caméra Fast Direct') &&
-      cameraHtml.includes('Démarrer la caméra') &&
-      cameraHtml.includes('Caméra utilisée') &&
-      cameraHtml.includes('Actualiser')
-  );
-
-  const cameraBigView = (await vite.ssrLoadModule(
-    '/src/features/fast-direct/components/FastDirectCameraBigView.jsx'
-  )).default;
-  const cameraBigHtml = renderToString(
-    React.createElement(MemoryRouter, null, React.createElement(cameraBigView, { session }))
-  );
-  check(
-    'caméra en grand rendue dans un onglet dédié depuis le Banc',
-    cameraBigHtml.includes('Caméra du match') &&
-      cameraBigHtml.includes('Plein écran') &&
-      cameraBigHtml.includes('Délai') &&
-      cameraBigHtml.includes('Aucune caméra active')
-  );
-  check(
-    'le Banc ouvre la caméra en grand (nouvel onglet)',
-    benchHtml.includes('Ouvrir la caméra en grand dans un nouvel onglet')
+    'banc unifié en lecture seule avec 4 onglets de consultation',
+    ['Distribution', 'Banc', 'Tableaux', 'Comparatif'].every((label) =>
+      benchWorkspaceHtml.includes(label)
+    ) &&
+      !benchWorkspaceHtml.includes('Match live') &&
+      benchWorkspaceHtml.includes('Lecture seule')
   );
 
   const statsPage = (await vite.ssrLoadModule('/src/pages/StatsFastDirectPage.jsx')).default;
@@ -325,28 +276,19 @@ try {
   );
 
   const directHub = (await vite.ssrLoadModule('/src/pages/DirectHubPage.jsx')).default;
-  const directEasyHtml = renderToString(
+  const directHtml = renderToString(
     React.createElement(
       MemoryRouter,
-      { initialEntries: ['/direct?tab=easy'] },
-      React.createElement(directHub, { user: { id: 1, name: 'Test' }, onLogout: noop })
-    )
-  );
-  const directAdvHtml = renderToString(
-    React.createElement(
-      MemoryRouter,
-      { initialEntries: ['/direct?tab=advanced'] },
+      { initialEntries: ['/direct'] },
       React.createElement(directHub, { user: { id: 1, name: 'Test' }, onLogout: noop })
     )
   );
   check(
-    'onglet Direct unifié avec même UI Pancake pour les 2 modes',
-    directEasyHtml.includes('mode-btn active') &&
-      directEasyHtml.includes('pk-direct-grid') &&
-      directEasyHtml.includes('Sessions Fast Direct') &&
-      directAdvHtml.includes('mode-btn active') &&
-      directAdvHtml.includes('pk-direct-grid') &&
-      directAdvHtml.includes('Sessions en direct avancées')
+    'onglet Direct unique sans sélecteur de mode',
+    directHtml.includes('pk-direct-grid') &&
+      directHtml.includes('Sessions Direct') &&
+      !directHtml.includes('mode-btn active') &&
+      !directHtml.includes('Sessions en direct avancées')
   );
 } catch (err) {
   failures += 1;

@@ -672,6 +672,7 @@ export default function MatchReportFull({
   hideTabs = false,
   onDirectionCell,
   initialSide = 'home',
+  allowedTabs = null,
 }) {
   const [internalTab, setInternalTab] = useState(initialTab);
   const [side, setSide] = useState(initialSide);
@@ -685,6 +686,11 @@ export default function MatchReportFull({
   };
 
   const current = useMemo(() => TABS.find((t) => t.key === tab) || TABS[0], [tab]);
+  const visibleTabs = useMemo(() => {
+    if (!allowedTabs || !allowedTabs.length) return TABS;
+    const allowed = new Set(allowedTabs);
+    return TABS.filter((item) => allowed.has(item.key));
+  }, [allowedTabs]);
   const sides = useMemo(
     () => [
       { key: 'home', label: report?.home?.name || 'Domicile' },
@@ -721,7 +727,7 @@ export default function MatchReportFull({
       <div className="report-bar">
         <div className="dv-stat-tabs report-tabs">
           {!hideTabs &&
-            TABS.map((t) => (
+            visibleTabs.map((t) => (
               <button
                 key={t.key}
                 type="button"

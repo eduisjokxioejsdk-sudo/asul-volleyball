@@ -29,7 +29,6 @@ const TrajectoryHubPage = lazy(() => import('./pages/TrajectoryHubPage'));
 const VideoCenterPage = lazy(() => import('./pages/VideoCenterPage'));
 const VideoMultiMatchPage = lazy(() => import('./pages/VideoMultiMatchPage'));
 const SharedClipPage = lazy(() => import('./pages/SharedClipPage'));
-const LiveDashboard = lazy(() => import('./pages/LiveDashboard'));
 const DirectHubPage = lazy(() => import('./pages/DirectHubPage'));
 const StatsFastDirectPage = lazy(() => import('./pages/StatsFastDirectPage'));
 const FastDirectPage = lazy(() => import('./pages/FastDirectPage'));
@@ -331,10 +330,6 @@ function App() {
                 <Route
                   path="/fast-direct/:sessionId"
                   element={<AnimatedPage>{requireClub(<FastDirectPage user={user} onLogout={handleLogout} />)}</AnimatedPage>}
-                />
-                <Route
-                  path="/live/:sessionId"
-                  element={<AnimatedPage>{requireClub(<LiveDashboard user={user} onLogout={handleLogout} />)}</AnimatedPage>}
                 />
                 <Route
                   path="/teams"
