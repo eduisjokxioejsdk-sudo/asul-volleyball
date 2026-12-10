@@ -1,8 +1,21 @@
 {
-  "version": "3.27.0",
+  "version": "3.27.1",
   "releasedAt": "2026-12-10",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.1",
+      "date": "2026-12-10",
+      "title": "Mise à jour automatique réparée et release Windows complète",
+      "items": [
+        "La mise à jour automatique du poste Windows fonctionne à nouveau : les prochaines releases contiennent obligatoirement l'installateur, son blockmap et le fichier latest.yml utilisé par electron-updater",
+        "Correction du téléchargement de ffmpeg en intégration continue : l'extraction de l'archive utilise désormais tar.exe avec une solution de secours compatible Windows PowerShell, ce qui évite l'échec de construction observé sur la 3.27.0",
+        "Le contrôle final de publication refuse une release incomplète : sans les trois fichiers nécessaires, la CI échoue explicitement et pourra reconstruire la version au lieu de laisser les postes sans mise à jour",
+        "La vérification de mise à jour reste automatique après le démarrage puis toutes les 30 minutes, avec téléchargement en arrière-plan et proposition de redémarrer pour installer",
+        "Cette version corrective conserve toutes les nouveautés du Direct unique de la 3.27.0 et conserve les données, vidéos et comptes du poste",
+        "Validation : suite Fast Direct, contrôles de versions et build de production sans erreur"
+      ]
+    },
     {
       "version": "3.27.0",
       "date": "2026-12-10",

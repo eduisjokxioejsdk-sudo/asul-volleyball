@@ -134,20 +134,36 @@ async function fetchArchive(url, destination) {
   return buffer.length;
 }
 
+/** Échappe une valeur pour une chaîne PowerShell entre apostrophes. */
+function psQuote(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+/** Extrait une archive ZIP avec tar.exe, puis avec .NET en secours. */
+function extractZip(zipPath, extractDir) {
+  try {
+    execFileSync('tar.exe', ['-xf', zipPath, '-C', extractDir], { stdio: 'inherit' });
+    return;
+  } catch (err) {
+    log(`tar.exe indisponible pour l’extraction : ${err.message}`);
+  }
+
+  // Windows PowerShell 5.1 peut exposer une surcharge ExtractToDirectory
+  // incomplète via Expand-Archive. On appelle explicitement la surcharge à
+  // deux arguments, disponible sur toutes les versions prises en charge.
+  const command =
+    'Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
+    `[System.IO.Compression.ZipFile]::ExtractToDirectory(${psQuote(zipPath)}, ${psQuote(extractDir)})`;
+  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
+    stdio: 'inherit',
+  });
+}
+
 /** Extrait ffmpeg.exe d'une archive zip et renvoie son chemin. */
 function extractFfmpeg(zipPath, extractDir) {
   fs.rmSync(extractDir, { recursive: true, force: true });
   fs.mkdirSync(extractDir, { recursive: true });
-  execFileSync(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      `Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${extractDir}' -Force`,
-    ],
-    { stdio: 'inherit' }
-  );
+  extractZip(zipPath, extractDir);
 
   const found = [];
   const stack = [extractDir];

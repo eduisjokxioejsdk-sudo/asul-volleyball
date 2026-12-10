@@ -58,7 +58,7 @@ jobs:
           # la mise à jour automatique a besoin : l'installeur ET latest.yml. Une Release
           # créée mais incomplète (envoi interrompu) doit être reconstruite, sinon plus
           # aucune mise à jour n'aboutirait pour cette version, sans aucun signal.
-          $required = @("PancakeStats-Setup-$v.exe", "latest.yml")
+          $required = @("PancakeStats-Setup-$v.exe", "PancakeStats-Setup-$v.exe.blockmap", "latest.yml")
           $exists = $false
           try {
             $release = Invoke-RestMethod -Uri $url -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "asul-ci" }
@@ -172,7 +172,7 @@ jobs:
           $url = "https://api.github.com/repos/${{ github.repository }}/releases/tags/v$v"
           $release = Invoke-RestMethod -Uri $url -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "asul-ci" }
           $names = @($release.assets | ForEach-Object { $_.name })
-          $missing = @(@("PancakeStats-Setup-$v.exe", "latest.yml") | Where-Object { $names -notcontains $_ })
+          $missing = @(@("PancakeStats-Setup-$v.exe", "PancakeStats-Setup-$v.exe.blockmap", "latest.yml") | Where-Object { $names -notcontains $_ })
           if ($missing.Count -gt 0) {
             Write-Error "Release v$v incomplète : $($missing -join ', ') manquant(s)."
           }
