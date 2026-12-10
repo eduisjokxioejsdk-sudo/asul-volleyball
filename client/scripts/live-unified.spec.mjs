@@ -4,6 +4,7 @@
 import { createServer } from 'vite';
 import path from 'node:path';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
@@ -97,6 +98,63 @@ try {
       inputHtml.includes('Match &amp; joueurs')
   );
   check('scripts de la saisie tactile syntaxiquement valides', !syntaxError && inlineScripts.length >= 2, syntaxError);
+
+  const domElements = new Map();
+  const element = () => ({ innerHTML: '', textContent: '', style: {}, dataset: {}, classList: { add() {} } });
+  const sandbox = {
+    console,
+    URL,
+    URLSearchParams,
+    Blob,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    location: { search: '?mode=input&session=test', origin: 'http://localhost' },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    navigator: { onLine: true },
+    scrollY: 0,
+    scrollTo: () => {},
+    matchMedia: () => ({ matches: false }),
+    document: {
+      documentElement: { dataset: {} },
+      body: { classList: { add: () => {} } },
+      addEventListener: () => {},
+      querySelector: (selector) => {
+        if (!domElements.has(selector)) domElements.set(selector, element());
+        return domElements.get(selector);
+      },
+    },
+  };
+  sandbox.window = sandbox;
+  sandbox.window.parent = { postMessage: () => {} };
+  sandbox.window.addEventListener = () => {};
+  sandbox.window.location = sandbox.location;
+  vm.createContext(sandbox);
+  let fastLiveHtml = '';
+  let fastLiveError = '';
+  try {
+    vm.runInContext(inlineScripts[0], sandbox);
+    fastLiveHtml = sandbox.fastUnified();
+  } catch (error) {
+    fastLiveError = error.stack || error.message;
+  }
+  check('nouvelle interface Match live exécutable', !fastLiveError && fastLiveHtml.includes('fdm-layout'), fastLiveError);
+  check(
+    'toutes les actions restent accessibles dans Match live',
+    ['Service', 'Réception', 'Attaque', 'Bloc', 'Défense', 'Relance', 'Passe'].every(
+      (label) => fastLiveHtml.includes(label)
+    )
+  );
+  check('le joueur est conservé par défaut pour accélérer la saisie', vm.runInContext('ui.keep', sandbox) === true);
+  check(
+    'la saisie conserve joueurs des deux équipes, zones, résultats et historique',
+    fastLiveHtml.includes('fdm-player') &&
+      fastLiveHtml.includes('fdm-actions') &&
+      fastLiveHtml.includes('fdm-zones') &&
+      fastLiveHtml.includes('fdm-results') &&
+      fastLiveHtml.includes('fdm-recent')
+  );
 
   const model = await vite.ssrLoadModule('/src/features/fast-direct/utils/liveModel.js');
   const bridge = await vite.ssrLoadModule('/src/features/fast-direct/utils/distributionBridge.js');

@@ -1,8 +1,24 @@
 {
-  "version": "3.27.2",
+  "version": "3.27.3",
   "releasedAt": "2026-12-10",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.3",
+      "date": "2026-12-10",
+      "title": "Match live repensé pour une saisie plus rapide et plus logique",
+      "items": [
+        "L'interface Match live est entièrement reconstruite autour de la séquence Joueur → Action → Zone facultative → Résultat",
+        "Les joueurs des deux équipes restent visibles en permanence, avec le joueur sélectionné clairement mis en évidence",
+        "Le joueur reste sélectionné après chaque saisie par défaut, ce qui supprime les recherches répétitives pour les actions successives",
+        "Les sept actions disposent de boutons plus grands avec leur nom complet : Service, Réception, Attaque, Bloc, Défense, Relance et Passe",
+        "Les résultats sont explicités directement sur les boutons : point, positif, neutre, relance, contrée, négatif ou faute",
+        "La zone P1 à P6 reste facultative et les quatre dernières actions sont visibles dans un historique compact avec leur heure",
+        "L'annulation, les changements, la fin de set, le score automatique, la synchronisation et la sauvegarde sont conservés",
+        "L'interface est responsive pour tablette et téléphone, avec le style carré Pancake, sans modifier l'application Stats facile autonome",
+        "Validation : rendu réel dans un navigateur simulé, présence de toutes les actions, conservation du joueur, suite Fast Direct complète et build de production sans erreur"
+      ]
+    },
     {
       "version": "3.27.2",
       "date": "2026-12-10",

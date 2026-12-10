@@ -97,6 +97,66 @@ body.bench-ro .un{display:none}
 body.bench-ro .bt{pointer-events:none;cursor:default}
 .ro-badge{display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(16,185,129,.45);background:rgba(16,185,129,.14);color:#10b981;border-radius:3px;padding:3px 10px;font-size:11px;font-weight:800}
 #toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:#141418;color:#f4f4f5;border:1px solid var(--ac);padding:9px 16px;border-radius:4px;box-shadow:0 8px 28px rgba(0,0,0,.55);font-weight:600;display:none;z-index:30}
+.fdm-top{background:var(--sf);border:1px solid var(--bd);padding:8px;margin-bottom:8px}
+.fdm-score{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font:700 18px/1.3 ui-monospace,Consolas,monospace}
+.fdm-score strong{max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fdm-score strong.away{color:#60a5fa}
+.fdm-set{padding:3px 8px;background:var(--ac);color:var(--ac-tx);font-size:12px;font-weight:900}
+.fdm-score-sep{font-size:20px;font-weight:900}
+.fdm-toolbar{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;margin-top:6px}
+.fdm-current{display:flex;align-items:center;gap:8px;min-height:30px;margin-top:6px;padding:6px 9px;background:var(--bg);border-left:3px solid var(--ac);font-size:12px}
+.fdm-current strong{flex:1}
+.fdm-current small{font-size:10px;white-space:nowrap}
+.fdm-dot{width:8px;height:8px;background:var(--g);flex:none}
+.fdm-layout{display:grid;grid-template-columns:minmax(205px,240px) minmax(430px,1fr) minmax(205px,240px);grid-template-areas:'home entry away';gap:8px;align-items:start}
+.fdm-team{grid-area:home;background:var(--sf);border:1px solid var(--bd);padding:7px;min-width:0}
+.fdm-team.away{grid-area:away}
+.fdm-team.away .fdm-step{background:#2563eb;color:#fff}
+.fdm-team header,.fdm-step-title{display:flex;align-items:center;gap:7px;margin-bottom:7px}
+.fdm-section-title h3,.fdm-step-title h3{margin:0;font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:.04em}
+.fdm-section-title small,.fdm-step-title small{font-size:10px;font-weight:600}
+.fdm-step{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;background:var(--ac);color:var(--ac-tx);font:900 12px ui-monospace,Consolas,monospace;flex:none}
+.fdm-players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:calc(100vh - 205px);overflow-y:auto}
+.fdm-player{display:flex;align-items:center;gap:5px;min-width:0;min-height:49px;padding:5px;text-align:left;background:var(--sf2);border:1px solid var(--bd);border-bottom:3px solid var(--bd-hi);color:var(--tx);touch-action:manipulation;cursor:pointer}
+.fdm-player:hover{background:var(--sf-hover)}
+.fdm-player.st{border-bottom-color:var(--ac)}
+.fdm-player.sel{background:color-mix(in srgb,var(--ac) 28%,var(--sf));border-color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}
+.fdm-player.sub{outline:2px solid var(--y);outline-offset:-2px}
+.fdm-player>b{display:flex;align-items:center;justify-content:center;min-width:32px;height:32px;padding:2px;background:var(--ac);color:var(--ac-tx);font:900 14px ui-monospace,Consolas,monospace;flex:none}
+.fdm-player>span{min-width:0;font-size:10.5px;font-weight:800;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
+.fdm-player small{display:block;font-size:9px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fdm-entry{grid-area:entry;position:sticky;top:50px;background:var(--sf);border:1px solid var(--bd);padding:8px}
+.fdm-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
+.fdm-action{min-height:49px;padding:5px;background:var(--sf2);border:1px solid var(--bd);border-bottom:4px solid var(--c);color:var(--tx);font-weight:900;cursor:pointer;touch-action:manipulation}
+.fdm-action span{display:block;font-size:12px}
+.fdm-action small{display:block;font-size:10px;font-weight:700;opacity:.72}
+.fdm-action.sel,.fdm-zone.sel,.fdm-result.sel{background:var(--c);color:#fff;border-color:var(--tx);transform:translateY(-1px)}
+.fdm-action:active,.fdm-zone:active,.fdm-result:active,.fdm-player:active{transform:scale(.97)}
+.fdm-zones{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-bottom:8px}
+.fdm-zone{min-height:34px;padding:4px 1px;background:var(--sf2);border:1px solid var(--bd);color:var(--mu);font:800 11px ui-monospace,Consolas,monospace;cursor:pointer}
+.fdm-zone.sel{--c:#64748b}
+.fdm-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.fdm-result{min-height:60px;padding:4px;background:var(--sf2);border:1px solid var(--bd);border-bottom:4px solid var(--c);color:var(--tx);cursor:pointer;touch-action:manipulation}
+.fdm-result b{display:block;font:900 23px/1.1 ui-monospace,Consolas,monospace}
+.fdm-result small{display:block;margin-top:2px;font-size:9px;font-weight:900;letter-spacing:.025em}
+.fdm-result.dis{opacity:.2;cursor:not-allowed}
+.fdm-div{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:38px;margin-top:7px;padding:6px 9px;background:color-mix(in srgb,var(--r) 10%,var(--sf2));border:1px solid var(--r);border-bottom-width:3px;color:var(--tx);font-size:10px;font-weight:900;cursor:pointer}
+.fdm-div span{font-size:9px;color:var(--mu);font-weight:600}
+.fdm-div.has-zone{box-shadow:inset 3px 0 0 #64748b}
+.fdm-hint{min-height:24px;margin-top:6px;padding:5px 6px;background:var(--bg);color:var(--mu);font-size:10px;font-weight:700}
+.fdm-recent{margin-top:8px;background:var(--sf);border:1px solid var(--bd);padding:7px}
+.fdm-recent>header{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px;font-size:10px}
+.fdm-recent>header span{color:var(--mu)}
+.fdm-recent-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.fdm-recent-item{display:flex;align-items:center;gap:5px;min-width:0;padding:5px;background:var(--sf2);border:1px solid var(--bd);font:700 10px ui-monospace,Consolas,monospace}
+.fdm-recent-item strong{color:var(--ac);font-size:13px}
+.fdm-recent-item small{color:var(--mu)}
+.fdm-recent-item time{margin-left:auto;color:var(--mu);font-size:9px}
+.fdm-side{padding:1px 4px;background:var(--ac);color:var(--ac-tx);font-size:8px}
+.fdm-side.away{background:#2563eb;color:#fff}
+.fdm-empty{padding:12px;text-align:center;color:var(--mu);font-size:11px}
+@media(max-width:1180px){.fdm-layout{grid-template-columns:1fr 1fr;grid-template-areas:'entry entry' 'home away'}.fdm-entry{position:static}.fdm-players{max-height:none}.fdm-recent-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.fdm-layout{grid-template-columns:1fr;grid-template-areas:'entry' 'home' 'away'}.fdm-score strong{max-width:40%;font-size:14px}.fdm-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.fdm-players{grid-template-columns:repeat(3,minmax(0,1fr))}.fdm-player{min-height:44px}.fdm-player>span{display:none}.fdm-player>b{margin:auto}.fdm-results{gap:4px}.fdm-result{min-height:54px}.fdm-result small{font-size:8px}.fdm-current{flex-wrap:wrap}.fdm-current small{width:100%}.fdm-div{align-items:flex-start;flex-direction:column;gap:2px}.fdm-recent-list{grid-template-columns:1fr}}
 body.direct-square *{border-radius:0!important}
 </style></head><body>
 <nav id="nav"></nav><main id="app"></main><div id="toast"></div>
@@ -113,7 +173,7 @@ const KEY=FD_SESSION?"volley_stats_fd_"+FD_SESSION:"volley_stats_v1",uid=()=>Dat
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fm=x=>x.toFixed(1).replace(".",","),pc=(n,d)=>d?fm(100*n/d)+" %":"—";
 const COL={"#":"g","+":"g2","!":"y","0":"n","-":"o","/":"o","=":"r"};
-let ui={tab:FD_BENCH?"team":FD_INPUT?"fast":"live",set:0,cat:"",open:false};
+let ui={tab:FD_BENCH?'team':FD_INPUT?'fast':'live',set:0,cat:'',open:false,keep:FD_INPUT?true:false};
 const DEMO=[[1,"Adrien","V."],[3,"Marcus","S."],[4,"Romain","R."],[5,"Quentin","C."],[6,"Paul","D."],[7,"Steve","A."],[16,"Isbel","M."],[21,"Hippolyte","C."],[33,"Tristan","G."],[69,"Matchello","G."],[29,"Corentin","B."],[9,"Hugo","P."],[2,"Esteban","H."],[8,"Loan","L."],[11,"Nathan","G."],[10,"Jessim","B."],[12,"Allessandro","F."]].map((d,i)=>({id:uid()+i,num:d[0],first:d[1],name:d[2],starter:i<6}));
 const newMatch=()=>({id:uid(),us:"Notre équipe",opp:"Adversaire",date:new Date().toISOString().slice(0,10),place:"",set:1,scores:[{u:0,o:0}],adv:{s:0,a:0,d:0}});
 const defOpp=()=>Array.from({length:14},(_,i)=>({id:"o"+uid()+i,num:String(i+1),first:"Adv",name:""}));
@@ -182,6 +242,15 @@ function fast(){const m=S.match,cur=m.scores[m.set-1],v=ui.lc?VAL[ui.lc]:null,se
  <div class=fk>${FK.map(([c,t,col])=>`<button class="fb ${ui.lc===c?"sel":""}" style="--c:${col}" data-a=fc data-k=${c}>${t}</button>`).join("")}</div>
  <div class=fk>${FR.map(r=>`<button class="fb ${ui.lr===r?"sel":""} ${v&&!v.includes(r)?"dis":""}" style="--c:var(--${COL[r]})" data-a=fr data-r="${r}">${r}</button>`).join("")}</div>
  <div class="fp o">${S.opp.map(p=>`<button class="fb ${ui.pl===p.id?"sel":""} ${p.starter?"st":""} ${ui.subp&&ui.subp.id===p.id?"sub":""}" data-a=ofp data-p=${p.id}>${esc(p.num)}</button>`).join("")}</div></div>`}
+const FDM_NAMES={S:'Service',R:'Réception',ATT:'Attaque',C:'Bloc',D:'Défense',REL:'Relance',P:'Passe'};
+function fdmPlayer(p,o){const selected=ui.pl===p.id,sub=ui.subp&&ui.subp.id===p.id;return `<button type="button" class="fdm-player ${selected?'sel':''} ${p.starter?'st':''} ${sub?'sub':''}" data-a=${o?'ofp':'fp'} data-p=${p.id}><b>${esc(p.num)}</b><span>${esc(p.first||'Joueur')}<small>${esc(p.name||'')}</small></span></button>`}
+function fdmTeam(players,o,title){return `<section class="fdm-team ${o?'away':'home'}"><header class=fdm-section-title><span class=fdm-step>1</span><div><h3>${esc(title)}</h3><small>${o?'Adversaire':'Notre équipe'} · ${players.length} joueurs</small></div></header><div class=fdm-players>${players.map(p=>fdmPlayer(p,o)).join('')}</div></section>`}
+function fdmResultMeta(cat,r){if(r==='#')return SCK.includes(cat)?'POINT':'PARFAITE';if(r==='+')return 'POSITIF';if(r==='0')return ['ATT','D','REL'].includes(cat)?'REJOUÉ':'NEUTRE';if(r==='!')return cat==='R'?'3 MÈTRES':'RELANCE';if(r==='/')return cat==='ATT'?'CONTRÉE':'BLOCK-OUT';if(r==='-')return 'NÉGATIF';return 'FAUTE'}
+function fdmRecent(){const actions=[...S.actions.map(a=>({...a,away:false})),...S.oact.map(a=>({...a,away:true}))].sort((a,b)=>String(a.ts).localeCompare(String(b.ts))).slice(-4).reverse();return `<section class=fdm-recent><header><strong>DERNIÈRES ACTIONS</strong><span>Annulation disponible dans la barre supérieure</span></header>${actions.length?`<div class=fdm-recent-list>${actions.map(a=>`<div class=fdm-recent-item><span class=fdm-side ${a.away?'away':''}>${a.away?'ADV':'NOUS'}</span><b>#${esc(a.num)}</b><strong>${esc(a.r)}</strong><small>${a.z?esc(a.z):'—'}</small><time>${new Date(a.ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time></div>`).join('')}</div>`:'<div class=fdm-empty>Aucune action enregistrée pour le moment.</div>'}</section>`}
+function fastUnified(){const m=S.match,cur=m.scores[m.set-1],v=ui.lc?VAL[ui.lc]:null,sel=ui.pl?(ui.side==='o'?S.opp:S.players).find(p=>p.id===ui.pl):null,catName=FDM_NAMES[ui.lc]||'';
+ const selection=ui.sub?'⇄ Changement : choisissez le joueur sortant puis le joueur entrant, dans la même équipe':!sel?'Choisissez un joueur pour commencer':`${ui.side==='o'?m.opp:m.us} · #${esc(sel.num)} ${esc(sel.first)} ${esc(sel.name)}${catName?' · '+catName:''}${ui.lz?' · '+ui.lz:''}${ui.lr?' · note '+ui.lr:ui.lc?' · choisissez une note':' · choisissez une action'}`;
+ return `<header class=fdm-top><div class=fdm-score><span class=fdm-set>Set ${m.set}</span><strong>${esc(m.us)}</strong><input class=sci type=number inputmode=numeric min=0 value="${cur.u}" data-f=sc data-s=u><span class=fdm-score-sep>:</span><input class=sci type=number inputmode=numeric min=0 value="${cur.o}" data-f=sc data-s=o><strong class=away>${esc(m.opp)}</strong></div><div class=fdm-toolbar>${m.scores.map((_,i)=>`<button class="tb ${m.set===i+1?'on':''}" data-a=set data-v=${i+1}>Set ${i+1}</button>`).join('')}${!m.done&&m.scores.length<5&&m.set===m.scores.length?`<button class="tb on" data-a=endset>${ui.es?'Confirmer fin du set '+m.set:'✅ Fin du set '+m.set}</button>`:''}<button class=tb data-a=undo>↶ Annuler</button><button class="tb ${ui.sub?'on':''}" data-a=subm>⇄ Changement</button><label class=tb><input type=checkbox ${ui.keep?'checked':''} data-f=keep> Garder le joueur</label><button class="tb ${m.done?'':'on'}" data-a=finm>${m.done?'↺ Reprendre':'🏁 Finir le match'}</button></div><div class=fdm-current><span class=fdm-dot></span><strong>${selection}</strong><small>${saveMsg}</small></div></header>
+ <div class=fdm-layout>${fdmTeam(ui.sub?S.players:S.players.slice(0,14),false,m.us)}<section class=fdm-entry><div class=fdm-step-title><span class=fdm-step>2</span><h3>Action</h3></div><div class=fdm-actions>${FK.map(([c,t,col])=>`<button type="button" class="fdm-action ${ui.lc===c?'sel':''}" style="--c:${col}" data-a=fc data-k=${c}><span>${esc(FDM_NAMES[c])}</span><small>${t}</small></button>`).join('')}</div><div class=fdm-step-title><span class=fdm-step>3</span><h3>Zone <small>facultative</small></h3></div><div class=fdm-zones>${ZN.map(z=>`<button type="button" class="fdm-zone ${ui.lz===z?'sel':''}" data-a=fz data-z=${z}>${z}</button>`).join('')}</div><div class=fdm-step-title><span class=fdm-step>4</span><h3>Résultat</h3></div><div class=fdm-results>${FR.map(r=>`<button type="button" class="fdm-result ${ui.lr===r?'sel':''} ${v&&!v.includes(r)?'dis':''}" style="--c:var(--${COL[r]})" data-a=fr data-r="${r}"><b>${r}</b><small>${fdmResultMeta(ui.lc,r)}</small></button>`).join('')}</div><button type=button class="fdm-div ${ui.lz?'has-zone':''}" data-a=fdiv>ERREUR DIVERSE <span>+1 point à l’équipe adverse du joueur</span></button><div class=fdm-hint>${ui.lc&&!v?'Choisissez une action avant la note.':ui.last?'✔ '+esc(ui.last):'Joueur conservé après la saisie pour enchaîner rapidement.'}</div></section>${fdmTeam(S.opp,true,m.opp)}</div>${fdmRecent()}`;}
 function oppv(){const m=S.match,cur=m.scores[m.set-1],a=oagg(S,m.set),sa=S.oact.filter(x=>x.set===m.set).reduce((r,x)=>(r[x.pid]=(r[x.pid]||0)+1,r),{});
  return`<div class=top><div class=sc>${esc(m.us)} ${cur.u} : ${cur.o} ${esc(m.opp)}</div><div class=row>${m.scores.map((_,i)=>`<button class="tb ${m.set===i+1?"on":""}" data-a=set data-v=${i+1}>Set ${i+1}</button>`).join("")}${FD_BENCH?"":`<button class=tb data-a=undo>↶ Annuler</button>`}</div><small>${FD_BENCH?"Lecture seule · synchronisé en direct":"Joueurs adverses : les numéros se modifient dans ⚙ Match &amp; joueurs"}</small></div><div class="cards lv" id=cards style="--rw:${S.rows||2}">${S.opp.map(p=>card(p,a[p.id],sa[p.id]||0,true)).join("")}</div>`}
 function oppSetup(){const m=S.match;return`<div class=box><div class=row>Adversaire <input value="${esc(m.opp)}" data-f=m data-k=opp></div>
@@ -203,7 +272,7 @@ function hist(){const acts=S.actions.slice().reverse();
  ${ohist()}<h2>EXPORTS &amp; SAUVEGARDE</h2><div class=row><button class=tb data-a=pdf>Exporter en PDF</button><button class=tb data-a=csv>Export CSV</button><button class=tb data-a=xls>Export Excel</button><button class=tb data-a=xlso>Excel adverse</button><button class=tb data-a=bak>Sauvegarde (JSON)</button>${FD_BENCH?"":`<button class=tb data-a=restore>Restaurer…</button>`}</div>
  <h2>ANCIENS MATCHS</h2>${S.archive.length?S.archive.map(a=>`<div class=box>${esc(a.match.date)} · ${esc(a.match.us)} vs ${esc(a.match.opp)} (${pts(a,0).u}-${pts(a,0).o}) · ${a.actions.length} actions <div class=row>${FD_BENCH?"":`<button class=tb data-a=oa data-i=${a.match.id}>Rouvrir</button>`}<button class=tb data-a=pdf data-i=${a.match.id}>PDF</button><button class=tb data-a=xls data-i=${a.match.id}>Excel</button><button class=tb data-a=xlso data-i=${a.match.id}>Excel adverse</button>${FD_BENCH?"":`<button class=tb data-a=da data-i=${a.match.id}>Supprimer</button>`}</div></div>`).join(""):"<small>Aucun match archivé.</small>"}`}
 function render(){if(FD_INPUT&&ui.tab!=="fast")ui.tab="fast";if(FD_BENCH&&!["team","pl","grid","live","opp","hist"].includes(ui.tab))ui.tab="team";const sx=$("#cards")?.scrollLeft||0,sy=scrollY;$("#nav").innerHTML=bar();
- $("#app").innerHTML=FD_INPUT?(ui.open?fastSettings():fast()):({live,fast,opp:oppv,oppm:oppSetup,team,pl:players,grid,hist}[ui.tab]());if($("#cards"))$("#cards").scrollLeft=sx;scrollTo(0,sy)}
+ $("#app").innerHTML=FD_INPUT?(ui.open?fastSettings():fastUnified()):({live,fast,opp:oppv,oppm:oppSetup,team,pl:players,grid,hist}[ui.tab]());if($("#cards"))$("#cards").scrollLeft=sx;scrollTo(0,sy)}
 /* ===== EXPORTS ===== */
 async function saveFile(name,data){try{const d=await window.claude?.use("downloads");if(d){await d.save({filename:name,data});return}}catch(e){if(e&&e.code==="declined")return}
  const u=URL.createObjectURL(data),a=document.createElement("a");a.href=u;a.download=name;a.click()}
