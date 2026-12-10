@@ -76,6 +76,18 @@ export default function UnifiedDirectWorkspace({
   const homeName = stats.state?.match?.us || session?.team1_name || 'Notre équipe';
   const awayName = stats.state?.match?.opp || session?.team2_name || 'Adversaire';
   const statsRevision = stats.revision;
+  const starterNumbers = useMemo(() => {
+    const lineup = distribution.state?.teamLineup;
+    if (!lineup || typeof lineup !== 'object') return [];
+    const ordered = ['1', '2', '3', '4', '5', '6', ...Object.keys(lineup)]
+      .map((key) => {
+        const slot = lineup[key];
+        return slot && typeof slot === 'object' ? slot.num ?? slot.starterNum : slot;
+      })
+      .map((value) => String(value ?? '').trim())
+      .filter(Boolean);
+    return [...new Set(ordered)];
+  }, [distribution.state?.teamLineup]);
 
   return (
     <div className="fast-direct-root h-screen min-h-screen overflow-hidden">
@@ -175,6 +187,7 @@ export default function UnifiedDirectWorkspace({
             readOnly={false}
             active={tab === 'live'}
             inputOnly
+            starterNumbers={starterNumbers}
           />
         )}
 

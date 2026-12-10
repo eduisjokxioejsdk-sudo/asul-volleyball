@@ -50,6 +50,8 @@ const statsState = {
     { id: 'a8', pid: 'p3', num: 3, k: 'C', r: 'C#', set: 1, ts: '2026-01-01T10:00:07Z', z: 'P3' },
     { id: 'a9', pid: 'p9', num: 9, k: 'D', r: 'D#', set: 1, ts: '2026-01-01T10:00:08Z', z: 'P1' },
     { id: 'a10', pid: 'p9', num: 9, k: 'S', r: 'S=', set: 1, ts: '2026-01-01T10:00:09Z', z: 'P1' },
+    { id: 'a11', pid: 'p4', num: 4, k: 'DIV', r: 'DIV=', set: 1, ts: '2026-01-01T10:00:16Z', z: 'P4' },
+    { id: 'a12', pid: 'p4', num: 4, k: 'DIV', r: 'DIV=', set: 1, ts: '2026-01-01T10:00:17Z', z: 'P4' },
   ],
   oact: [
     { id: 'o1', pid: 'o2', num: 2, k: 'ATT', r: 'ATT#', set: 1, ts: '2026-01-01T10:00:10Z', z: 'P2' },
@@ -100,6 +102,7 @@ try {
   check('scripts de la saisie tactile syntaxiquement valides', !syntaxError && inlineScripts.length >= 2, syntaxError);
 
   const domElements = new Map();
+  const windowListeners = new Map();
   const element = () => ({ innerHTML: '', textContent: '', style: {}, dataset: {}, classList: { add() {} } });
   const sandbox = {
     console,
@@ -128,7 +131,10 @@ try {
   };
   sandbox.window = sandbox;
   sandbox.window.parent = { postMessage: () => {} };
-  sandbox.window.addEventListener = () => {};
+  sandbox.window.addEventListener = (type, handler) => {
+    if (!windowListeners.has(type)) windowListeners.set(type, []);
+    windowListeners.get(type).push(handler);
+  };
   sandbox.window.location = sandbox.location;
   vm.createContext(sandbox);
   let fastLiveHtml = '';
@@ -155,6 +161,27 @@ try {
       fastLiveHtml.includes('fdm-results') &&
       fastLiveHtml.includes('fdm-recent')
   );
+  check(
+    'les joueurs sont affichés un par ligne dans chaque équipe',
+    inputHtml.includes('.fdm-players{display:grid;grid-template-columns:1fr;')
+  );
+  const messageHandler = windowListeners.get('message')?.[0];
+  if (messageHandler) {
+    messageHandler({
+      origin: 'http://localhost',
+      data: { sessionId: 'test', type: 'fd-stats:starters', starters: ['7', '3'] },
+    });
+  }
+  const pinnedOrder = vm.runInContext('S.players.slice(0, 2).map((p) => p.num)', sandbox);
+  check(
+    'les titulaires de Distribution sont épinglés en tête',
+    pinnedOrder[0] === 7 && pinnedOrder[1] === 3,
+    JSON.stringify(pinnedOrder)
+  );
+  check(
+    'Stats facile ouvre aussi la nouvelle saisie Match live',
+    inputHtml.includes('||(!FD_MODE&&!FD_SESSION)')
+  );
 
   const model = await vite.ssrLoadModule('/src/features/fast-direct/utils/liveModel.js');
   const bridge = await vite.ssrLoadModule('/src/features/fast-direct/utils/distributionBridge.js');
@@ -169,7 +196,7 @@ try {
   );
 
   const actions = model.buildAdvancedActions(statsState);
-  check('les 10 actions ASUL sont converties', actions.filter((action) => action.team === 'home').length === 10);
+  check('12 actions ASUL, 10 converties pour les tableaux avancés', actions.filter((action) => action.team === 'home').length === 10);
   check('une faute de service devient évaluation =', actions.find((action) => action.uid === 'home_a10')?.evaluation === '=');
   check('une défense devient compétence D', actions.find((action) => action.uid === 'home_a9')?.action === 'D');
 
@@ -177,7 +204,8 @@ try {
   const r4 = players.find((player) => player.number === 4);
   check('réception R4 : 3 ballons et 66,7 % positifs', r4.reception.total === 3 && r4.reception.positivePct === 66.7);
   check('attaque R4 : efficacité -33,3 %', r4.attack.efficiency === -33.3);
-  check('fautes individuelles ventilées', r4.faults.attack === 1 && r4.faults.total === 1);
+  check('fautes individuelles ventilées', r4.faults.attack === 1 && r4.faults.total === 3);
+  check('deux fautes diverses comptées pour le R4', r4.faults.other === 2);
   check('faute de service comptée', players.find((player) => player.number === 9).faults.serve === 1);
 
   const groups = model.groupPlayersByPosition(players);
@@ -188,6 +216,15 @@ try {
   check('attaque adverse détectée', alerts.some((alert) => alert.badge === 'ATTAQUE ADVERSE' && alert.metric === '100%'));
   check('réception adverse détectée', alerts.some((alert) => alert.badge === 'RÉCEPTION ADVERSE'));
   check('attaque ASUL en difficulté détectée', alerts.some((alert) => alert.badge === 'ATTAQUE ÉQUIPE'));
+  check(
+    'alerte fautes joueur avec détail des fautes diverses',
+    alerts.some(
+      (alert) =>
+        alert.badge === 'FAUTES ÉQUIPE' &&
+        alert.metric === '3' &&
+        alert.metricLabel.includes('2 diverses')
+    )
+  );
   check('aucune recommandation ou interprétation dans les alertes', alerts.every((alert) => !alert.recommendation));
   check('alertes triées par priorité', alerts[0]?.severity === 'critical');
 
@@ -259,7 +296,8 @@ try {
       outsideHtml.includes('Bloc') &&
       outsideHtml.includes('Défense') &&
       outsideHtml.includes('Serv.') &&
-      outsideHtml.includes('Réc.')
+      outsideHtml.includes('Réc.') &&
+      outsideHtml.includes('Div.')
   );
 
   const squareCss = fs.readFileSync(

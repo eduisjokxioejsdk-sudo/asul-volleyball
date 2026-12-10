@@ -1,7 +1,7 @@
 import React from 'react';
 import AppNavigation from '../components/AppNavigation';
 
-const STATS_APP_URL = `${import.meta.env.BASE_URL}stats-fast-direct/index.html?theme=dark`;
+const STATS_APP_URL = `${import.meta.env.BASE_URL}stats-fast-direct/index.html?mode=input&theme=dark`;
 
 /**
  * Application « Stats facile » : page autonome (HTML/JS) servie depuis

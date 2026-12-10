@@ -1,8 +1,23 @@
 {
-  "version": "3.27.3",
+  "version": "3.27.4",
   "releasedAt": "2026-12-10",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.4",
+      "date": "2026-12-10",
+      "title": "Fautes diverses, titulaires épinglés et Stats facile sur le nouveau Match live",
+      "items": [
+        "Les fautes diverses attribuées à un joueur sont désormais comptées dans son bilan individuel et visibles dans une colonne Div. du comparatif",
+        "Une alerte FAUTES ÉQUIPE ou FAUTES ADVERSE apparaît dès que le seuil de fautes directes est atteint, avec le détail des fautes diverses",
+        "Les joueurs de chaque équipe sont de nouveau affichés un par ligne, à gauche pour notre équipe et à droite pour l'adversaire",
+        "Les six titulaires de la composition saisie dans Distribution sont automatiquement épinglés en tête de Match live et marqués comme titulaires",
+        "Les remplaçants restent disponibles en dessous, dans le même panneau défilable",
+        "Stats facile utilise maintenant la nouvelle interface Match live avec joueur conservé, actions explicites, zones facultatives et historique récent",
+        "Les alertes tactiques restent purement statistiques, sans consigne ni interprétation",
+        "Validation : fautes diverses, alerte fautes, épinglage de la composition, affichage vertical, Stats facile, suite Fast Direct complète et build de production sans erreur"
+      ]
+    },
     {
       "version": "3.27.3",
       "date": "2026-12-10",

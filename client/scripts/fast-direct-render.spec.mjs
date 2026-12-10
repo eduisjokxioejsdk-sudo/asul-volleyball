@@ -267,7 +267,7 @@ try {
   check(
     'app Stats facile rendue en plein écran dans Pancake',
     statsHtml.includes('Stats facile') &&
-      statsHtml.includes('stats-fast-direct/index.html?theme=dark') &&
+      statsHtml.includes('stats-fast-direct/index.html?mode=input&amp;theme=dark') &&
       statsHtml.includes('stats-facile-iframe') &&
       statsHtml.includes('position:fixed') &&
       statsHtml.includes('100vw') &&

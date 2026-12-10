@@ -116,7 +116,7 @@ body.bench-ro .bt{pointer-events:none;cursor:default}
 .fdm-section-title h3,.fdm-step-title h3{margin:0;font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:.04em}
 .fdm-section-title small,.fdm-step-title small{font-size:10px;font-weight:600}
 .fdm-step{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;background:var(--ac);color:var(--ac-tx);font:900 12px ui-monospace,Consolas,monospace;flex:none}
-.fdm-players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:calc(100vh - 205px);overflow-y:auto}
+.fdm-players{display:grid;grid-template-columns:1fr;gap:4px;max-height:calc(100vh - 205px);overflow-y:auto}
 .fdm-player{display:flex;align-items:center;gap:5px;min-width:0;min-height:49px;padding:5px;text-align:left;background:var(--sf2);border:1px solid var(--bd);border-bottom:3px solid var(--bd-hi);color:var(--tx);touch-action:manipulation;cursor:pointer}
 .fdm-player:hover{background:var(--sf-hover)}
 .fdm-player.st{border-bottom-color:var(--ac)}
@@ -156,12 +156,12 @@ body.bench-ro .bt{pointer-events:none;cursor:default}
 .fdm-side.away{background:#2563eb;color:#fff}
 .fdm-empty{padding:12px;text-align:center;color:var(--mu);font-size:11px}
 @media(max-width:1180px){.fdm-layout{grid-template-columns:1fr 1fr;grid-template-areas:'entry entry' 'home away'}.fdm-entry{position:static}.fdm-players{max-height:none}.fdm-recent-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:720px){.fdm-layout{grid-template-columns:1fr;grid-template-areas:'entry' 'home' 'away'}.fdm-score strong{max-width:40%;font-size:14px}.fdm-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.fdm-players{grid-template-columns:repeat(3,minmax(0,1fr))}.fdm-player{min-height:44px}.fdm-player>span{display:none}.fdm-player>b{margin:auto}.fdm-results{gap:4px}.fdm-result{min-height:54px}.fdm-result small{font-size:8px}.fdm-current{flex-wrap:wrap}.fdm-current small{width:100%}.fdm-div{align-items:flex-start;flex-direction:column;gap:2px}.fdm-recent-list{grid-template-columns:1fr}}
+@media(max-width:720px){.fdm-layout{grid-template-columns:1fr;grid-template-areas:'entry' 'home' 'away'}.fdm-score strong{max-width:40%;font-size:14px}.fdm-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.fdm-players{grid-template-columns:1fr}.fdm-player{min-height:44px}.fdm-player>b{margin:0}.fdm-results{gap:4px}.fdm-result{min-height:54px}.fdm-result small{font-size:8px}.fdm-current{flex-wrap:wrap}.fdm-current small{width:100%}.fdm-div{align-items:flex-start;flex-direction:column;gap:2px}.fdm-recent-list{grid-template-columns:1fr}}
 body.direct-square *{border-radius:0!important}
 </style></head><body>
 <nav id="nav"></nav><main id="app"></main><div id="toast"></div>
 <script>
-const PARAMS=new URLSearchParams(location.search),FD_SESSION=PARAMS.get("session")||"",FD_MODE=PARAMS.get("mode")||"",FD_BENCH=FD_MODE==="bench",FD_INPUT=FD_MODE==="input",FD_LIVE=Boolean(FD_SESSION&&(FD_MODE==="live"||FD_MODE==="bench"||FD_MODE==="input")),FD_THEME=PARAMS.get("theme");
+const PARAMS=new URLSearchParams(location.search),FD_SESSION=PARAMS.get("session")||"",FD_MODE=PARAMS.get("mode")||"",FD_BENCH=FD_MODE==="bench",FD_INPUT=FD_MODE==="input"||(!FD_MODE&&!FD_SESSION),FD_LIVE=Boolean(FD_SESSION&&(FD_MODE==="live"||FD_MODE==="bench"||FD_MODE==="input")),FD_THEME=PARAMS.get("theme");let FD_STARTERS=[];
 if(FD_INPUT)document.body.classList.add("direct-square");
 if(FD_THEME==="dark"||FD_THEME==="light")document.documentElement.dataset.theme=FD_THEME;
 if(FD_BENCH)document.body.classList.add("bench-ro");
@@ -179,6 +179,7 @@ const newMatch=()=>({id:uid(),us:"Notre équipe",opp:"Adversaire",date:new Date(
 const defOpp=()=>Array.from({length:14},(_,i)=>({id:"o"+uid()+i,num:String(i+1),first:"Adv",name:""}));
 const fresh=()=>({players:DEMO.map(p=>({...p})),match:newMatch(),actions:[],archive:[],opp:defOpp(),oact:[]});
 function fix(){S.players=Array.isArray(S.players)?S.players:DEMO.map(p=>({...p}));S.match=S.match&&typeof S.match==="object"?S.match:newMatch();S.match.scores=Array.isArray(S.match.scores)&&S.match.scores.length?S.match.scores:[{u:0,o:0}];S.match.adv=S.match.adv&&typeof S.match.adv==="object"?S.match.adv:{s:0,a:0,d:0};S.match.set=Number(S.match.set)>0?Math.min(Number(S.match.set),S.match.scores.length):1;S.actions=Array.isArray(S.actions)?S.actions:[];S.archive=Array.isArray(S.archive)?S.archive:[];S.opp=Array.isArray(S.opp)?S.opp:defOpp();S.oact=Array.isArray(S.oact)?S.oact:[]}
+function applyStarters(){if(!FD_STARTERS.length||!Array.isArray(S.players))return;const rank=new Map(FD_STARTERS.map((n,i)=>[String(n),i]));S.players.forEach(p=>{p.starter=rank.has(String(p.num))});S.players.sort((a,b)=>{const ar=rank.has(String(a.num))?rank.get(String(a.num)):999,br=rank.has(String(b.num))?rank.get(String(b.num)):999;return ar-br})}
 let S;try{S=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){S=fresh()}
 if(!S.v&&!S.actions.length&&!S.archive.length)S=fresh();S.v=2;fix();
 let saveMsg="",applyingRemote=false,lastSyncedJson=JSON.stringify(S),lastSyncedState=JSON.parse(lastSyncedJson);
@@ -430,7 +431,7 @@ if(FD_LIVE){
   if(e.data.type==="fd-stats:remote-state"&&e.data.state){
    applyingRemote=true;
    try{
-    S=e.data.state;S.v=2;fix();
+    S=e.data.state;S.v=2;fix();applyStarters();
     const json=JSON.stringify(S);lastSyncedJson=json;lastSyncedState=JSON.parse(json);
     try{localStorage.setItem(KEY,json)}catch(err){}
     saveMsg="En direct v"+(e.data.revision||1);render();
@@ -446,6 +447,8 @@ if(FD_LIVE){
     try{localStorage.setItem(KEY,json)}catch(err){}
     render();
    }
+  }else if(e.data.type==="fd-stats:starters"&&Array.isArray(e.data.starters)){
+   FD_STARTERS=e.data.starters.map(String);applyStarters();save("starters");render();
   }
  });
  try{window.parent.postMessage({type:"fd-stats:ready",sessionId:FD_SESSION},location.origin)}catch(err){}

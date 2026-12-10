@@ -66,6 +66,7 @@ const ALL_SKILLS_VISIBLE = {
   receptionFaults: true,
   blockFaults: true,
   defenseFaults: true,
+  divFaults: true,
 };
 
 const ROLE_COMPARISON_LAYOUTS = {
@@ -87,7 +88,7 @@ export function PositionTable({ players, roleKey = 'outside' }) {
   const layout = ROLE_COMPARISON_LAYOUTS[roleKey] || ALL_SKILLS_VISIBLE;
   const faultColumnCount =
     1 +
-    ['serveFaults', 'attackFaults', 'receptionFaults', 'blockFaults', 'defenseFaults'].filter(
+    ['serveFaults', 'attackFaults', 'receptionFaults', 'blockFaults', 'defenseFaults', 'divFaults'].filter(
       (key) => layout[key]
     ).length;
 
@@ -177,6 +178,7 @@ export function PositionTable({ players, roleKey = 'outside' }) {
             {layout.receptionFaults && <MetricHeader label="Réc." />}
             {layout.blockFaults && <MetricHeader label="Bloc" />}
             {layout.defenseFaults && <MetricHeader label="Déf." />}
+            {layout.divFaults && <MetricHeader label="Div." />}
           </tr>
         </thead>
         <tbody>
@@ -242,6 +244,7 @@ export function PositionTable({ players, roleKey = 'outside' }) {
               {layout.receptionFaults && <MetricCell>{player.faults.reception}</MetricCell>}
               {layout.blockFaults && <MetricCell>{player.faults.block}</MetricCell>}
               {layout.defenseFaults && <MetricCell>{player.faults.defense}</MetricCell>}
+              {layout.divFaults && <MetricCell>{player.faults.other}</MetricCell>}
               <MetricCell tone={rateTone(player.differential, diff.best, diff.worst, 1)}>
                 {player.differential > 0 ? `+${player.differential}` : player.differential}
               </MetricCell>

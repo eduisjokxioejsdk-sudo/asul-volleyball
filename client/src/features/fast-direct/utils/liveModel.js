@@ -487,6 +487,29 @@ export function buildTacticalAlerts({ statsState, homeTeam, awayTeam, setFilter 
     });
   }
 
+  const faultLeaders = [
+    { players: homePlayers, scope: 'Nous', badge: 'FAUTES ÉQUIPE' },
+    { players: awayPlayers, scope: 'Adversaire', badge: 'FAUTES ADVERSE' },
+  ];
+  faultLeaders.forEach(({ players, scope, badge }) => {
+    const player = [...players]
+      .filter((row) => row.faults.total >= 3)
+      .sort((a, b) => b.faults.total - a.faults.total)[0];
+    if (!player) return;
+    alerts.push({
+      id: alertId(['faults', scope, player.number]),
+      severity: player.faults.total >= 5 ? 'critical' : 'warning',
+      scope,
+      badge,
+      title: `#${player.number} ${player.name || ''}`.trim(),
+      metric: `${player.faults.total}`,
+      metricLabel:
+        player.faults.other > 0
+          ? `fautes directes dont ${player.faults.other} diverse${player.faults.other > 1 ? 's' : ''}`
+          : 'fautes directes',
+    });
+  });
+
   const recent = [
     ...(Array.isArray(statsState?.actions) ? statsState.actions : []),
     ...(Array.isArray(statsState?.oact) ? statsState.oact : []),

@@ -21,6 +21,7 @@ export default function FastDirectStatsPane({
   readOnly = false,
   active = true,
   inputOnly = false,
+  starterNumbers = [],
 }) {
   const sessionId = session?.id || '';
   const containerRef = useRef(null);
@@ -67,6 +68,8 @@ export default function FastDirectStatsPane({
     )}&theme=dark`;
   }, [inputOnly, readOnly, sessionId]);
 
+  const starterNumbersKey = starterNumbers.join(',');
+
   const postToIframe = useCallback(
     (payload) => {
       if (typeof window === 'undefined' || !iframeReadyRef.current) return;
@@ -80,6 +83,11 @@ export default function FastDirectStatsPane({
     },
     [sessionId]
   );
+
+  useEffect(() => {
+    if (!starterNumbers.length || !iframeReadyRef.current) return;
+    postToIframe({ type: 'fd-stats:starters', starters: starterNumbers });
+  }, [postToIframe, starterNumbers, starterNumbersKey]);
 
   const applyRemoteSnapshot = useCallback(
     (nextState, nextRev) => {
@@ -260,6 +268,9 @@ export default function FastDirectStatsPane({
           postToIframe({ type: 'fd-stats:seed', seed: seedRef.current });
           loadFromServer({ silent: true });
         }
+        if (starterNumbers.length) {
+          postToIframe({ type: 'fd-stats:starters', starters: starterNumbers });
+        }
       } else if (data.type === 'fd-stats:change' && !readOnly && data.state) {
         const cur = pendingRef.current;
         pendingRef.current = {
@@ -276,7 +287,7 @@ export default function FastDirectStatsPane({
     return () => {
       window.removeEventListener('message', handleMessage);
     };
-  }, [loadFromServer, postToIframe, readOnly, scheduleFlush, sessionId]);
+  }, [loadFromServer, postToIframe, readOnly, scheduleFlush, sessionId, starterNumbers]);
 
   // Si les fiches d'équipes arrivent après l'initialisation et aucune action distante n'existe encore
   useEffect(() => {
@@ -452,6 +463,9 @@ export default function FastDirectStatsPane({
             });
           } else {
             postToIframe({ type: 'fd-stats:seed', seed: seedRef.current });
+          }
+          if (starterNumbers.length) {
+            postToIframe({ type: 'fd-stats:starters', starters: starterNumbers });
           }
         }}
         className="w-full flex-1 border-0 bg-[#0b1220]"
