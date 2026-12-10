@@ -39,3 +39,7 @@
 .fast-direct-root .excel-scroll::-webkit-scrollbar-thumb:hover {
   background: #64748b;
 }
+/* Style carré Pancake : aucun élément du Direct n'est arrondi. */
+.fast-direct-root :where(*) {
+  border-radius: 0 !important;
+}

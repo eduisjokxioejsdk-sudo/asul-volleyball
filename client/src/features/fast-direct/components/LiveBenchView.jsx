@@ -3,10 +3,20 @@ import {
   Activity,
   AlertTriangle,
   Crosshair,
+  Layers3,
   Sparkles,
   Target,
   Users,
 } from 'lucide-react';
+import {
+  computeExcelDistributionReport,
+  EXCEL_ROTATION_ORDER,
+} from '../../../utils/excelDistributionEngine';
+import {
+  ExcelDistributionCourtCard,
+  ExcelOffensiveOrgCourtCard,
+} from '../../../components/ExcelDistributionReport';
+import { fastDirectRowsToPossessions } from '../utils/distributionBridge';
 import {
   availableSets,
   buildLiveBenchModel,
@@ -176,6 +186,145 @@ function OnCourtPlayers({ players, teamName }) {
 }
 
 
+function BenchDistribution({ rows = [], teamName = 'Notre équipe' }) {
+  const possessions = useMemo(() => fastDirectRowsToPossessions(rows), [rows]);
+  const [requestedRotation, setRequestedRotation] = useState(null);
+
+  const currentRotation = useMemo(() => {
+    for (let index = possessions.length - 1; index >= 0; index -= 1) {
+      const value = Number(possessions[index]?.rotation);
+      if (value >= 1 && value <= 6) return String(value);
+    }
+    return '1';
+  }, [possessions]);
+
+  const selectedRotation = requestedRotation || currentRotation;
+  const selectedIndex = EXCEL_ROTATION_ORDER.indexOf(Number(selectedRotation));
+
+  const rotationCounts = useMemo(() => {
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+    possessions.forEach((possession) => {
+      const value = Number(possession.rotation);
+      if (counts[value] !== undefined) counts[value] += 1;
+    });
+    return counts;
+  }, [possessions]);
+
+  const selectedPossessions = useMemo(
+    () => possessions.filter((possession) => Number(possession.rotation) === Number(selectedRotation)),
+    [possessions, selectedRotation]
+  );
+
+  const report = useMemo(
+    () =>
+      computeExcelDistributionReport(possessions, {
+        setterFilter: 'ALL',
+        phaseFilter: 'ALL',
+        rotationFilter: selectedRotation,
+      }),
+    [possessions, selectedRotation]
+  );
+
+  const court = report.byRotation[selectedIndex] || report.globalCourt;
+  const organization = report.offensiveOrg[selectedIndex] || null;
+  const positiveReceptions = selectedPossessions.filter((possession) =>
+    ['#', '+'].includes(String(possession.receptionQuality || '').trim())
+  ).length;
+  const receptionPct = selectedPossessions.length
+    ? Math.round((positiveReceptions / selectedPossessions.length) * 100)
+    : null;
+
+  return (
+    <section className="border border-slate-800 bg-slate-900/80 p-3">
+      <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Layers3 className="h-4 w-4 text-emerald-300" />
+          <div>
+            <strong className="block text-xs font-black uppercase tracking-wider text-slate-200">
+              Distribution · document vert
+            </strong>
+            <span className="text-[10px] font-semibold text-slate-500">
+              {teamName} · position actuelle P{currentRotation} · P{selectedRotation} affichée
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 text-[10px] font-black uppercase">
+          <span className="border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-emerald-200">
+            {selectedPossessions.length} action{selectedPossessions.length > 1 ? 's' : ''}
+          </span>
+          <span className="border border-sky-500/40 bg-sky-500/10 px-2 py-1 text-sky-200">
+            Réception + {receptionPct == null ? '—' : `${receptionPct}%`}
+          </span>
+        </div>
+      </header>
+
+      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+        {EXCEL_ROTATION_ORDER.map((rotation) => {
+          const value = String(rotation);
+          const active = selectedRotation === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setRequestedRotation(value)}
+              className={`relative border-2 px-2 py-2 transition active:scale-95 ${
+                active
+                  ? 'border-emerald-300 bg-emerald-500 text-slate-950'
+                  : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800'
+              }`}
+            >
+              <span className="block text-base font-black leading-none">P{value}</span>
+              <span className={`mt-1 block text-[9px] font-bold ${active ? 'text-emerald-950' : 'text-slate-500'}`}>
+                {rotationCounts[value]} act.
+              </span>
+              {currentRotation === value && (
+                <span className="absolute right-1 top-1 block h-1.5 w-1.5 bg-amber-300" title="Position actuelle" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {requestedRotation && requestedRotation !== currentRotation && (
+        <button
+          type="button"
+          onClick={() => setRequestedRotation(null)}
+          className="mt-1.5 border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] font-black text-amber-200"
+        >
+          Revenir à la position actuelle · P{currentRotation}
+        </button>
+      )}
+
+      {selectedPossessions.length === 0 ? (
+        <div className="mt-2 border border-dashed border-slate-700 bg-slate-950/60 p-6 text-center text-xs font-semibold text-slate-400">
+          Aucune distribution enregistrée en P{selectedRotation}.
+        </div>
+      ) : (
+        <div className="mt-2 grid gap-2 xl:grid-cols-2">
+          <section className="border border-slate-700 bg-white p-2">
+            <ExcelDistributionCourtCard
+              courtStats={{ ...court, title: `Distribution · P${selectedRotation}` }}
+              customNotes={{}}
+              onSaveNote={() => {}}
+              excelTheme
+            />
+          </section>
+          {organization && (
+            <section className="border border-slate-700 bg-white p-2">
+              <ExcelOffensiveOrgCourtCard
+                orgaStats={{ ...organization, title: `Organisation offensive · P${selectedRotation}` }}
+                customNotes={{}}
+                onSaveNote={() => {}}
+                excelTheme
+              />
+            </section>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function AlertCard({ alert, featured = false }) {
   const style = ALERT_STYLE[alert.severity] || ALERT_STYLE.warning;
   const Icon = style.Icon;
@@ -201,7 +350,6 @@ function AlertCard({ alert, featured = false }) {
             </strong>
             <span className="text-[11px] font-semibold text-slate-400">{alert.metricLabel}</span>
           </div>
-          <p className="mt-1 text-[11px] font-bold text-slate-300">{alert.recommendation}</p>
         </div>
       </div>
     </article>
@@ -212,7 +360,12 @@ function AlertCard({ alert, featured = false }) {
  * Banc unique : les alertes et les chiffres décisifs passent avant le reste.
  * Aucune caméra ni messagerie ne figure dans ce parcours.
  */
-export default function LiveBenchView({ statsState, homeTeam = null, awayTeam = null }) {
+export default function LiveBenchView({
+  statsState,
+  homeTeam = null,
+  awayTeam = null,
+  distributionRows = [],
+}) {
   const initialSet = String(currentSet(statsState));
   const [setFilter, setSetFilter] = useState(initialSet);
   const sets = useMemo(() => availableSets(statsState), [statsState]);
@@ -292,6 +445,8 @@ export default function LiveBenchView({ statsState, homeTeam = null, awayTeam = 
           ))}
         </div>
       )}
+
+      <BenchDistribution rows={distributionRows} teamName={model.homeName} />
 
       <div className="grid gap-3 xl:grid-cols-2">
         <TeamComparison

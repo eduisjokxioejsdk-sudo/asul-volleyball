@@ -127,9 +127,10 @@ try {
   check('titulaire classé avant remplaçant', groups.find((group) => group.key === 'outside').players[0].number === 4);
 
   const alerts = model.buildTacticalAlerts({ statsState });
-  check('menace adverse détectée', alerts.some((alert) => alert.badge === 'MENACE ATTAQUE' && alert.metric === '100%'));
-  check('cible service adverse détectée', alerts.some((alert) => alert.badge === 'CIBLE SERVICE'));
-  check('attaque ASUL en difficulté détectée', alerts.some((alert) => alert.badge === 'ATTAQUE À SURVEILLER'));
+  check('attaque adverse détectée', alerts.some((alert) => alert.badge === 'ATTAQUE ADVERSE' && alert.metric === '100%'));
+  check('réception adverse détectée', alerts.some((alert) => alert.badge === 'RÉCEPTION ADVERSE'));
+  check('attaque ASUL en difficulté détectée', alerts.some((alert) => alert.badge === 'ATTAQUE ÉQUIPE'));
+  check('aucune recommandation ou interprétation dans les alertes', alerts.every((alert) => !alert.recommendation));
   check('alertes triées par priorité', alerts[0]?.severity === 'critical');
 
   const possessions = bridge.fastDirectRowsToPossessions(rows);
@@ -148,7 +149,9 @@ try {
   );
 
 
-  const comparison = (await vite.ssrLoadModule('/src/features/fast-direct/components/LivePlayerComparison.jsx')).default;
+  const comparisonModule = await vite.ssrLoadModule('/src/features/fast-direct/components/LivePlayerComparison.jsx');
+  const comparison = comparisonModule.default;
+  const PositionTable = comparisonModule.PositionTable;
   const comparisonHtml = renderToString(React.createElement(comparison, { statsState }));
   check(
     'comparatif rendu avec les cinq postes',
@@ -163,13 +166,79 @@ try {
       comparisonHtml.includes('Fautes')
   );
 
+  const rolePlayers = model.buildPlayerStats(statsState, 'home', 1);
+  for (const roleKey of ['middle', 'opposite', 'setter']) {
+    const html = renderToString(
+      React.createElement(PositionTable, { players: rolePlayers, roleKey })
+    );
+    check(
+      `${roleKey} masque réception et fautes de réception`,
+      !html.includes('Réception service') &&
+        !html.includes('Réc.') &&
+        html.includes('Attaque') &&
+        html.includes('Bloc') &&
+        html.includes('Défense')
+    );
+  }
+  const liberoHtml = renderToString(
+    React.createElement(PositionTable, { players: rolePlayers, roleKey: 'libero' })
+  );
+  check(
+    'libéro masque service, attaque et bloc',
+    liberoHtml.includes('Réception service') &&
+      liberoHtml.includes('Défense') &&
+      !liberoHtml.includes('Attaque') &&
+      !liberoHtml.includes('Bloc') &&
+      !liberoHtml.includes('Serv.')
+  );
+  const outsideHtml = renderToString(
+    React.createElement(PositionTable, { players: rolePlayers, roleKey: 'outside' })
+  );
+  check(
+    'R4 conserve toutes les statistiques',
+    outsideHtml.includes('Réception service') &&
+      outsideHtml.includes('Attaque') &&
+      outsideHtml.includes('Bloc') &&
+      outsideHtml.includes('Défense') &&
+      outsideHtml.includes('Serv.') &&
+      outsideHtml.includes('Réc.')
+  );
+
+  const squareCss = fs.readFileSync(
+    path.join(CLIENT_DIR, 'src', 'features', 'fast-direct', 'fast-direct.css'),
+    'utf8'
+  );
+  check(
+    'tous les éléments du Direct utilisent des coins carrés',
+    squareCss.includes('border-radius: 0 !important') &&
+      inputHtml.includes('body.direct-square *{border-radius:0!important}')
+  );
+
   const bench = (await vite.ssrLoadModule('/src/features/fast-direct/components/LiveBenchView.jsx')).default;
   const benchHtml = renderToString(React.createElement(bench, { statsState }));
   check(
     'banc affiche les alertes et chiffres majeurs',
-    benchHtml.includes('MENACE ATTAQUE') &&
+    benchHtml.includes('ATTAQUE ADVERSE') &&
       benchHtml.includes('100%') &&
-      benchHtml.includes('CIBLE SERVICE')
+      benchHtml.includes('RÉCEPTION ADVERSE')
+  );
+  check(
+    'banc sans texte de recommandation',
+    !benchHtml.includes('Adapter les couloirs') &&
+      !benchHtml.includes('Priorité au contre') &&
+      !benchHtml.includes('Cibler ce joueur')
+  );
+  const benchWithDistributionHtml = renderToString(
+    React.createElement(bench, { statsState, distributionRows: rows })
+  ).replace(/<!-- -->/g, '');
+  check(
+    'banc affiche le document vert de la position actuelle',
+    benchWithDistributionHtml.includes('Distribution · document vert') &&
+      benchWithDistributionHtml.includes('position actuelle P4') &&
+      benchWithDistributionHtml.includes('P1') &&
+      benchWithDistributionHtml.includes('P6') &&
+      benchWithDistributionHtml.includes('Distribution · P4') &&
+      benchWithDistributionHtml.includes('Organisation offensive · P4')
   );
   check('banc sans caméra ni messagerie', !benchHtml.includes('Caméra') && !benchHtml.includes('Messages équipe'));
 

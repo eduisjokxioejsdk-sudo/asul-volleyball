@@ -234,7 +234,12 @@ export default function UnifiedDirectWorkspace({
 
         {tab === 'bench' && (
           <div className="h-full overflow-auto">
-            <LiveBenchView statsState={stats.state} homeTeam={homeTeam} awayTeam={awayTeam} />
+            <LiveBenchView
+              statsState={stats.state}
+              homeTeam={homeTeam}
+              awayTeam={awayTeam}
+              distributionRows={distribution.state.rows || []}
+            />
           </div>
         )}
 

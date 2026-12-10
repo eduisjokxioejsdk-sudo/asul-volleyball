@@ -400,11 +400,10 @@ export function buildTacticalAlerts({ statsState, homeTeam, awayTeam, setFilter 
       id: alertId(['opponent_attack', player.number]),
       severity: (player.attack.killPct || 0) >= 60 ? 'critical' : 'warning',
       scope: 'Adversaire',
-      badge: 'MENACE ATTAQUE',
+      badge: 'ATTAQUE ADVERSE',
       title: `#${player.number} ${player.name || ''}`.trim(),
       metric: `${player.attack.killPct}%`,
       metricLabel: `d'attaques gagnantes sur ${player.attack.total}`,
-      recommendation: 'Priorité au contre et à l’adaptation du block.',
     });
   }
 
@@ -428,11 +427,10 @@ export function buildTacticalAlerts({ statsState, homeTeam, awayTeam, setFilter 
           ? 'critical'
           : 'warning',
       scope: 'Adversaire',
-      badge: 'CIBLE SERVICE',
+      badge: 'RÉCEPTION ADVERSE',
       title: `#${player.number} ${player.name || ''}`.trim(),
       metric: `${player.reception.positivePct ?? 0}%`,
       metricLabel: `de réceptions positives sur ${player.reception.total}`,
-      recommendation: 'Cibler ce joueur au service.',
     });
   }
 
@@ -455,14 +453,10 @@ export function buildTacticalAlerts({ statsState, homeTeam, awayTeam, setFilter 
           ? 'critical'
           : 'warning',
       scope: 'Nous',
-      badge: 'ATTAQUE À SURVEILLER',
+      badge: 'ATTAQUE ÉQUIPE',
       title: `#${player.number} ${player.name || ''}`.trim(),
       metric: `${player.attack.efficiency ?? 0}%`,
       metricLabel: `d'efficacité sur ${player.attack.total} attaques`,
-      recommendation:
-        player.attack.blocked >= 2
-          ? 'Réduire la charge ou changer de solution, joueur contrôlé.'
-          : 'Réduire la charge ou corriger la zone de frappe.',
     });
   }
 
@@ -486,14 +480,12 @@ export function buildTacticalAlerts({ statsState, homeTeam, awayTeam, setFilter 
         (player.reception.positivePct ?? 100) <= 25 || player.reception.errors >= 3
           ? 'critical'
           : 'warning',
-      badge: 'RÉCEPTION À PROTÉGER',
+      badge: 'RÉCEPTION ÉQUIPE',
       title: `#${player.number} ${player.name || ''}`.trim(),
       metric: `${player.reception.positivePct ?? 0}%`,
       metricLabel: `de réceptions positives sur ${player.reception.total}`,
-      recommendation: 'Adapter les couloirs de réception ou le dispositif.',
     });
   }
-
 
   const recent = [
     ...(Array.isArray(statsState?.actions) ? statsState.actions : []),
@@ -511,7 +503,6 @@ export function buildTacticalAlerts({ statsState, homeTeam, awayTeam, setFilter 
       title: 'Dernières actions',
       metric: `${recentFaults}`,
       metricLabel: `fautes sur les ${recent.length} dernières actions`,
-      recommendation: 'Sécuriser le prochain point et stabiliser la distribution.',
     });
   }
 
@@ -522,11 +513,10 @@ export function buildTacticalAlerts({ statsState, homeTeam, awayTeam, setFilter 
       id: alertId(['block_opportunity', player.number]),
       severity: 'opportunity',
       scope: 'Nous',
-      badge: 'POINT FORT',
+      badge: 'POINTS AU BLOC',
       title: `#${player.number} ${player.name || ''}`.trim(),
       metric: `${player.block.points}`,
       metricLabel: `points au bloc sur ${player.block.total} interventions`,
-      recommendation: 'Continuer à charger cette zone au contre.',
     });
   }
 

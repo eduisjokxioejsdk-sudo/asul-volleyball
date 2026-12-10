@@ -97,10 +97,12 @@ body.bench-ro .un{display:none}
 body.bench-ro .bt{pointer-events:none;cursor:default}
 .ro-badge{display:inline-flex;align-items:center;gap:4px;border:1px solid rgba(16,185,129,.45);background:rgba(16,185,129,.14);color:#10b981;border-radius:3px;padding:3px 10px;font-size:11px;font-weight:800}
 #toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:#141418;color:#f4f4f5;border:1px solid var(--ac);padding:9px 16px;border-radius:4px;box-shadow:0 8px 28px rgba(0,0,0,.55);font-weight:600;display:none;z-index:30}
+body.direct-square *{border-radius:0!important}
 </style></head><body>
 <nav id="nav"></nav><main id="app"></main><div id="toast"></div>
 <script>
 const PARAMS=new URLSearchParams(location.search),FD_SESSION=PARAMS.get("session")||"",FD_MODE=PARAMS.get("mode")||"",FD_BENCH=FD_MODE==="bench",FD_INPUT=FD_MODE==="input",FD_LIVE=Boolean(FD_SESSION&&(FD_MODE==="live"||FD_MODE==="bench"||FD_MODE==="input")),FD_THEME=PARAMS.get("theme");
+if(FD_INPUT)document.body.classList.add("direct-square");
 if(FD_THEME==="dark"||FD_THEME==="light")document.documentElement.dataset.theme=FD_THEME;
 if(FD_BENCH)document.body.classList.add("bench-ro");
 const CATS=[["S","SERVICE",["S#","S+","S!","S0","S-","S="]],["ATT","ATTAQUE",["ATT#","ATT+","ATT0","ATT/","ATT="]],["C","BLOC",["C#","C+","C0","C="]],["R","RÉCEPTION",["R#","R+","R0","R!","R-","R="]],["D","DÉFENSE",["D#","D0","D-","D="]],["REL","RELANCE",["REL#","REL0","REL-","REL="]]];

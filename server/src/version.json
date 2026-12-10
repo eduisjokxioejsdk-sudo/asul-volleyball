@@ -1,8 +1,23 @@
 {
-  "version": "3.27.1",
+  "version": "3.27.2",
   "releasedAt": "2026-12-10",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.2",
+      "date": "2026-12-10",
+      "title": "Banc avec distribution P1–P6, comparatif ciblé par poste et interface carrée",
+      "items": [
+        "Le Banc affiche désormais le document vert de distribution de la position actuelle, avec les terrains de distribution et d'organisation offensive identiques au mode Distribution",
+        "Six boutons P1 à P6 permettent de changer de rotation sur le Banc ; un indicateur signale la position actuelle et un bouton permet d'y revenir immédiatement",
+        "Le comparatif masque la réception pour les Centraux, Pointus et Passeurs, ainsi que les fautes de réception associées",
+        "Le comparatif Libéro conserve uniquement la réception, la défense, les fautes pertinentes et le bilan : service, attaque et bloc sont masqués",
+        "Les R4 conservent toutes les statistiques du comparatif",
+        "Les alertes tactiques du Banc ne contiennent plus aucune interprétation ni consigne : seuls le camp, le joueur, la statistique et l'échantillon sont affichés",
+        "Tous les éléments du Direct adoptent le style carré Pancake : onglets, boutons, filtres, cartes, terrains, tableaux et fenêtres, y compris la saisie tactile embarquée",
+        "Validation : tests de visibilité par poste, rendu du document vert sur le Banc, suite Fast Direct complète et build de production sans erreur"
+      ]
+    },
     {
       "version": "3.27.1",
       "date": "2026-12-10",

@@ -56,7 +56,41 @@ function PlayerStatus({ player }) {
   );
 }
 
-function PositionTable({ players }) {
+const ALL_SKILLS_VISIBLE = {
+  reception: true,
+  attack: true,
+  block: true,
+  defense: true,
+  serveFaults: true,
+  attackFaults: true,
+  receptionFaults: true,
+  blockFaults: true,
+  defenseFaults: true,
+};
+
+const ROLE_COMPARISON_LAYOUTS = {
+  outside: ALL_SKILLS_VISIBLE,
+  middle: { ...ALL_SKILLS_VISIBLE, reception: false, receptionFaults: false },
+  opposite: { ...ALL_SKILLS_VISIBLE, reception: false, receptionFaults: false },
+  setter: { ...ALL_SKILLS_VISIBLE, reception: false, receptionFaults: false },
+  libero: {
+    ...ALL_SKILLS_VISIBLE,
+    attack: false,
+    block: false,
+    serveFaults: false,
+    attackFaults: false,
+    blockFaults: false,
+  },
+};
+
+export function PositionTable({ players, roleKey = 'outside' }) {
+  const layout = ROLE_COMPARISON_LAYOUTS[roleKey] || ALL_SKILLS_VISIBLE;
+  const faultColumnCount =
+    1 +
+    ['serveFaults', 'attackFaults', 'receptionFaults', 'blockFaults', 'defenseFaults'].filter(
+      (key) => layout[key]
+    ).length;
+
   const reception = evaluateRate(players, (player) => player.reception.positivePct);
   const attackKill = evaluateRate(players, (player) => player.attack.killPct);
   const attackEff = evaluateRate(players, (player) => player.attack.efficiency);
@@ -74,44 +108,75 @@ function PositionTable({ players }) {
 
   return (
     <div className="overflow-auto rounded-2xl border border-slate-800">
-      <table className="w-full min-w-[1280px] border-collapse text-xs">
+      <table
+        className="w-full border-collapse text-xs"
+        style={{ minWidth: roleKey === 'libero' ? 900 : layout.reception ? 1280 : 1100 }}
+      >
         <thead>
           <tr className="bg-slate-900 text-slate-300">
             <th className="px-3 py-2 text-left" rowSpan={2}>Joueur</th>
             <th className="px-2 py-2 text-center" rowSpan={2}>Statut</th>
-            <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={5}>Réception service</th>
-            <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={7}>Attaque</th>
-            <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={4}>Bloc</th>
-            <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={4}>Défense</th>
-            <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={6}>Fautes</th>
+            {layout.reception && (
+              <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={5}>
+                Réception service
+              </th>
+            )}
+            {layout.attack && (
+              <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={6}>
+                Attaque
+              </th>
+            )}
+            {layout.block && (
+              <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={4}>
+                Bloc
+              </th>
+            )}
+            <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={4}>
+              Défense
+            </th>
+            <th className="border-l border-slate-800 px-3 py-1 text-center" colSpan={faultColumnCount}>
+              Fautes
+            </th>
             <th className="border-l border-slate-800 px-3 py-1 text-center" rowSpan={2}>Bilan</th>
           </tr>
           <tr className="bg-slate-900 text-slate-300">
-            <MetricHeader label="Ballons" />
-            <MetricHeader label="#" />
-            <MetricHeader label="+" />
-            <MetricHeader label="Pos %" />
-            <MetricHeader label="Eff %" />
-            <MetricHeader label="Ballons" />
-            <MetricHeader label="Pts" />
-            <MetricHeader label="/" detail="contrées" />
-            <MetricHeader label="=" detail="fautes" />
-            <MetricHeader label="% pts" />
-            <MetricHeader label="Eff %" />
-            <MetricHeader label="Ballons" />
-            <MetricHeader label="Pts" />
-            <MetricHeader label="=" />
-            <MetricHeader label="Eff %" />
+            {layout.reception && (
+              <>
+                <MetricHeader label="Ballons" />
+                <MetricHeader label="#" />
+                <MetricHeader label="+" />
+                <MetricHeader label="Pos %" />
+                <MetricHeader label="Eff %" />
+              </>
+            )}
+            {layout.attack && (
+              <>
+                <MetricHeader label="Ballons" />
+                <MetricHeader label="Pts" />
+                <MetricHeader label="/" detail="contrées" />
+                <MetricHeader label="=" detail="fautes" />
+                <MetricHeader label="% pts" />
+                <MetricHeader label="Eff %" />
+              </>
+            )}
+            {layout.block && (
+              <>
+                <MetricHeader label="Ballons" />
+                <MetricHeader label="Pts" />
+                <MetricHeader label="=" />
+                <MetricHeader label="Eff %" />
+              </>
+            )}
             <MetricHeader label="Ballons" />
             <MetricHeader label="#" />
             <MetricHeader label="=" />
             <MetricHeader label="Réussite" />
             <MetricHeader label="Total" />
-            <MetricHeader label="Serv." />
-            <MetricHeader label="Att." />
-            <MetricHeader label="Réc." />
-            <MetricHeader label="Bloc" />
-            <MetricHeader label="Déf." />
+            {layout.serveFaults && <MetricHeader label="Serv." />}
+            {layout.attackFaults && <MetricHeader label="Att." />}
+            {layout.receptionFaults && <MetricHeader label="Réc." />}
+            {layout.blockFaults && <MetricHeader label="Bloc" />}
+            {layout.defenseFaults && <MetricHeader label="Déf." />}
           </tr>
         </thead>
         <tbody>
@@ -128,31 +193,43 @@ function PositionTable({ players }) {
               <td className="px-2 py-2 text-center"><PlayerStatus player={player} /></td>
 
 
-              <MetricCell strong>{player.reception.total}</MetricCell>
-              <MetricCell>{player.reception.perfect}</MetricCell>
-              <MetricCell>{player.reception.positive - player.reception.perfect}</MetricCell>
-              <MetricCell tone={rateTone(player.reception.positivePct, reception.best, reception.worst, player.reception.total)}>
-                {displayPct(player.reception.positivePct)}
-              </MetricCell>
-              <MetricCell tone={rateTone(player.reception.efficiency, reception.best, reception.worst, player.reception.total)}>
-                {displayPct(player.reception.efficiency)}
-              </MetricCell>
-              <MetricCell strong>{player.attack.total}</MetricCell>
-              <MetricCell>{player.attack.kills}</MetricCell>
-              <MetricCell>{player.attack.blocked}</MetricCell>
-              <MetricCell>{player.attack.errors}</MetricCell>
-              <MetricCell tone={rateTone(player.attack.killPct, attackKill.best, attackKill.worst, player.attack.total)}>
-                {displayPct(player.attack.killPct)}
-              </MetricCell>
-              <MetricCell tone={rateTone(player.attack.efficiency, attackEff.best, attackEff.worst, player.attack.total)}>
-                {displayPct(player.attack.efficiency)}
-              </MetricCell>
-              <MetricCell strong>{player.block.total}</MetricCell>
-              <MetricCell>{player.block.points}</MetricCell>
-              <MetricCell>{player.block.errors}</MetricCell>
-              <MetricCell tone={rateTone(player.block.efficiency, blockEff.best, blockEff.worst, player.block.total)}>
-                {displayPct(player.block.efficiency)}
-              </MetricCell>
+              {layout.reception && (
+                <>
+                  <MetricCell strong>{player.reception.total}</MetricCell>
+                  <MetricCell>{player.reception.perfect}</MetricCell>
+                  <MetricCell>{player.reception.positive - player.reception.perfect}</MetricCell>
+                  <MetricCell tone={rateTone(player.reception.positivePct, reception.best, reception.worst, player.reception.total)}>
+                    {displayPct(player.reception.positivePct)}
+                  </MetricCell>
+                  <MetricCell tone={rateTone(player.reception.efficiency, reception.best, reception.worst, player.reception.total)}>
+                    {displayPct(player.reception.efficiency)}
+                  </MetricCell>
+                </>
+              )}
+              {layout.attack && (
+                <>
+                  <MetricCell strong>{player.attack.total}</MetricCell>
+                  <MetricCell>{player.attack.kills}</MetricCell>
+                  <MetricCell>{player.attack.blocked}</MetricCell>
+                  <MetricCell>{player.attack.errors}</MetricCell>
+                  <MetricCell tone={rateTone(player.attack.killPct, attackKill.best, attackKill.worst, player.attack.total)}>
+                    {displayPct(player.attack.killPct)}
+                  </MetricCell>
+                  <MetricCell tone={rateTone(player.attack.efficiency, attackEff.best, attackEff.worst, player.attack.total)}>
+                    {displayPct(player.attack.efficiency)}
+                  </MetricCell>
+                </>
+              )}
+              {layout.block && (
+                <>
+                  <MetricCell strong>{player.block.total}</MetricCell>
+                  <MetricCell>{player.block.points}</MetricCell>
+                  <MetricCell>{player.block.errors}</MetricCell>
+                  <MetricCell tone={rateTone(player.block.efficiency, blockEff.best, blockEff.worst, player.block.total)}>
+                    {displayPct(player.block.efficiency)}
+                  </MetricCell>
+                </>
+              )}
               <MetricCell strong>{player.defense.total}</MetricCell>
               <MetricCell>{player.defense.perfect}</MetricCell>
               <MetricCell>{player.defense.errors}</MetricCell>
@@ -160,11 +237,11 @@ function PositionTable({ players }) {
                 {displayPct(player.defense.successPct)}
               </MetricCell>
               <MetricCell strong>{player.faults.total}</MetricCell>
-              <MetricCell>{player.faults.serve}</MetricCell>
-              <MetricCell>{player.faults.attack}</MetricCell>
-              <MetricCell>{player.faults.reception}</MetricCell>
-              <MetricCell>{player.faults.block}</MetricCell>
-              <MetricCell>{player.faults.defense}</MetricCell>
+              {layout.serveFaults && <MetricCell>{player.faults.serve}</MetricCell>}
+              {layout.attackFaults && <MetricCell>{player.faults.attack}</MetricCell>}
+              {layout.receptionFaults && <MetricCell>{player.faults.reception}</MetricCell>}
+              {layout.blockFaults && <MetricCell>{player.faults.block}</MetricCell>}
+              {layout.defenseFaults && <MetricCell>{player.faults.defense}</MetricCell>}
               <MetricCell tone={rateTone(player.differential, diff.best, diff.worst, 1)}>
                 {player.differential > 0 ? `+${player.differential}` : player.differential}
               </MetricCell>
@@ -219,11 +296,12 @@ export default function LivePlayerComparison({ statsState, homeTeam = null }) {
   const starters = players.filter((player) => player.starter).length;
   const teamName = statsState?.match?.us || homeTeam?.name || 'Notre équipe';
   const hasActions = (statsState?.actions || []).length > 0;
+  const activeLayout = ROLE_COMPARISON_LAYOUTS[activeRole] || ALL_SKILLS_VISIBLE;
   const watchItems = useMemo(() => {
     const rows = activeGroup?.players || [];
     const items = [];
     const attackers = rows.filter((player) => player.attack.total >= 3);
-    if (attackers.length) {
+    if (activeLayout.attack && attackers.length) {
       const player = [...attackers].sort(
         (a, b) => (a.attack.efficiency ?? 0) - (b.attack.efficiency ?? 0)
       )[0];
@@ -239,7 +317,7 @@ export default function LivePlayerComparison({ statsState, homeTeam = null }) {
       }
     }
     const receivers = rows.filter((player) => player.reception.total >= 3);
-    if (receivers.length) {
+    if (activeLayout.reception && receivers.length) {
       const player = [...receivers].sort(
         (a, b) => (a.reception.positivePct ?? 100) - (b.reception.positivePct ?? 100)
       )[0];
@@ -266,7 +344,7 @@ export default function LivePlayerComparison({ statsState, homeTeam = null }) {
       });
     }
     return items.slice(0, 3);
-  }, [activeGroup, selectedSet]);
+  }, [activeGroup, activeLayout, selectedSet]);
 
   return (
     <div className="flex h-full flex-col overflow-auto bg-slate-950 p-3 text-slate-100">
@@ -379,7 +457,7 @@ export default function LivePlayerComparison({ statsState, homeTeam = null }) {
               Des joueurs n’ont pas encore de poste : complétez-les dans ⚙ Match & joueurs.
             </div>
           )}
-          <PositionTable players={activeGroup?.players || []} />
+          <PositionTable players={activeGroup?.players || []} roleKey={activeRole} />
           <p className="mt-2 text-[10px] font-semibold text-slate-500">
             Vert = meilleure valeur du poste, rouge = valeur à surveiller. Une efficacité n’est
             affichée que lorsque des ballons ont été saisis.
