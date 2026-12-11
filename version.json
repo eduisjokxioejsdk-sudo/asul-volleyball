@@ -1,8 +1,22 @@
 {
-  "version": "3.27.4",
-  "releasedAt": "2026-12-10",
+  "version": "3.27.5",
+  "releasedAt": "2026-12-11",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.5",
+      "date": "2026-12-11",
+      "title": "Match live : six de départ de notre équipe modifiable dans la saisie",
+      "items": [
+        "La saisie Match live affiche désormais un panneau SIX DE DÉPART propre à notre équipe, avec six sélecteurs P1 à P6",
+        "La composition de Match live n'est plus déduite de l'onglet Distribution : Distribution analyse l'adversaire, pas notre passeur",
+        "Chaque changement épingle et réordonne immédiatement les titulaires dans la liste de notre équipe ; choisir un joueur déjà placé échange les deux postes, sans doublon",
+        "Le six de départ est enregistré avec les statistiques de la session, synchronisé entre les appareils et conservé après rechargement",
+        "Lors de la création d'une session, les postes sont préremplis depuis les rôles de l'effectif, puis restent entièrement modifiables",
+        "Les changements de numéro et les suppressions de joueurs mettent aussi à jour le six, sans référence obsolète",
+        "Validation : panneau P1 à P6, épinglage et ordre des joueurs, synchronisation du six, suite Fast Direct complète et build de production sans erreur"
+      ]
+    },
     {
       "version": "3.27.4",
       "date": "2026-12-10",

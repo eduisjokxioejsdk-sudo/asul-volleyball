@@ -123,7 +123,7 @@ check('remplacement explicite Volley Stats respecté', replacedStats.actions.len
 
 const seed = buildInitialVolleyStatsSeed(
   { team1_name: 'ASUL', team2_name: 'Nantes' },
-  { players: [{ id: 1, number: '6', name: 'Paul D.' }] },
+  { players: [{ id: 1, number: '6', name: 'Paul D.', role: 'setter' }] },
   null
 );
 check(
@@ -132,6 +132,7 @@ check(
     seed.opp === 'Nantes' &&
     seed.players?.length === 1 &&
     seed.players[0].first === 'Paul' &&
+    seed.lineup?.[1] === 6 &&
     seed.oppPlayers === null
 );
 

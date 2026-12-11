@@ -126,6 +126,13 @@ body.bench-ro .bt{pointer-events:none;cursor:default}
 .fdm-player>span{min-width:0;font-size:10.5px;font-weight:800;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
 .fdm-player small{display:block;font-size:9px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fdm-entry{grid-area:entry;position:sticky;top:50px;background:var(--sf);border:1px solid var(--bd);padding:8px}
+.fdm-lineup{margin-bottom:8px;padding:6px;background:var(--bg);border:1px solid var(--bd);border-left:3px solid var(--ac)}
+.fdm-lineup header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;font-size:9px}
+.fdm-lineup header span{color:var(--mu);font-weight:700}
+.fdm-lineup-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.fdm-lineup label{display:flex;align-items:center;gap:3px;min-width:0}
+.fdm-lineup label>span{width:22px;padding:4px 0;text-align:center;background:var(--ac);color:var(--ac-tx);font:900 10px ui-monospace,Consolas,monospace;flex:none}
+.fdm-lineup select{width:100%;min-width:0;height:28px;padding:2px 4px;font-size:10px;font-weight:700}
 .fdm-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
 .fdm-action{min-height:49px;padding:5px;background:var(--sf2);border:1px solid var(--bd);border-bottom:4px solid var(--c);color:var(--tx);font-weight:900;cursor:pointer;touch-action:manipulation}
 .fdm-action span{display:block;font-size:12px}
@@ -156,12 +163,12 @@ body.bench-ro .bt{pointer-events:none;cursor:default}
 .fdm-side.away{background:#2563eb;color:#fff}
 .fdm-empty{padding:12px;text-align:center;color:var(--mu);font-size:11px}
 @media(max-width:1180px){.fdm-layout{grid-template-columns:1fr 1fr;grid-template-areas:'entry entry' 'home away'}.fdm-entry{position:static}.fdm-players{max-height:none}.fdm-recent-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:720px){.fdm-layout{grid-template-columns:1fr;grid-template-areas:'entry' 'home' 'away'}.fdm-score strong{max-width:40%;font-size:14px}.fdm-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.fdm-players{grid-template-columns:1fr}.fdm-player{min-height:44px}.fdm-player>b{margin:0}.fdm-results{gap:4px}.fdm-result{min-height:54px}.fdm-result small{font-size:8px}.fdm-current{flex-wrap:wrap}.fdm-current small{width:100%}.fdm-div{align-items:flex-start;flex-direction:column;gap:2px}.fdm-recent-list{grid-template-columns:1fr}}
+@media(max-width:720px){.fdm-layout{grid-template-columns:1fr;grid-template-areas:'entry' 'home' 'away'}.fdm-score strong{max-width:40%;font-size:14px}.fdm-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.fdm-players{grid-template-columns:1fr}.fdm-lineup-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.fdm-player{min-height:44px}.fdm-player>b{margin:0}.fdm-results{gap:4px}.fdm-result{min-height:54px}.fdm-result small{font-size:8px}.fdm-current{flex-wrap:wrap}.fdm-current small{width:100%}.fdm-div{align-items:flex-start;flex-direction:column;gap:2px}.fdm-recent-list{grid-template-columns:1fr}}
 body.direct-square *{border-radius:0!important}
 </style></head><body>
 <nav id="nav"></nav><main id="app"></main><div id="toast"></div>
 <script>
-const PARAMS=new URLSearchParams(location.search),FD_SESSION=PARAMS.get("session")||"",FD_MODE=PARAMS.get("mode")||"",FD_BENCH=FD_MODE==="bench",FD_INPUT=FD_MODE==="input"||(!FD_MODE&&!FD_SESSION),FD_LIVE=Boolean(FD_SESSION&&(FD_MODE==="live"||FD_MODE==="bench"||FD_MODE==="input")),FD_THEME=PARAMS.get("theme");let FD_STARTERS=[];
+const PARAMS=new URLSearchParams(location.search),FD_SESSION=PARAMS.get("session")||"",FD_MODE=PARAMS.get("mode")||"",FD_BENCH=FD_MODE==="bench",FD_INPUT=FD_MODE==="input"||(!FD_MODE&&!FD_SESSION),FD_LIVE=Boolean(FD_SESSION&&(FD_MODE==="live"||FD_MODE==="bench"||FD_MODE==="input")),FD_THEME=PARAMS.get("theme");
 if(FD_INPUT)document.body.classList.add("direct-square");
 if(FD_THEME==="dark"||FD_THEME==="light")document.documentElement.dataset.theme=FD_THEME;
 if(FD_BENCH)document.body.classList.add("bench-ro");
@@ -175,11 +182,19 @@ const fm=x=>x.toFixed(1).replace(".",","),pc=(n,d)=>d?fm(100*n/d)+" %":"—";
 const COL={"#":"g","+":"g2","!":"y","0":"n","-":"o","/":"o","=":"r"};
 let ui={tab:FD_BENCH?'team':FD_INPUT?'fast':'live',set:0,cat:'',open:false,keep:FD_INPUT?true:false};
 const DEMO=[[1,"Adrien","V."],[3,"Marcus","S."],[4,"Romain","R."],[5,"Quentin","C."],[6,"Paul","D."],[7,"Steve","A."],[16,"Isbel","M."],[21,"Hippolyte","C."],[33,"Tristan","G."],[69,"Matchello","G."],[29,"Corentin","B."],[9,"Hugo","P."],[2,"Esteban","H."],[8,"Loan","L."],[11,"Nathan","G."],[10,"Jessim","B."],[12,"Allessandro","F."]].map((d,i)=>({id:uid()+i,num:d[0],first:d[1],name:d[2],starter:i<6}));
+const LINEUP_ZONES=['1','2','3','4','5','6'];
 const newMatch=()=>({id:uid(),us:"Notre équipe",opp:"Adversaire",date:new Date().toISOString().slice(0,10),place:"",set:1,scores:[{u:0,o:0}],adv:{s:0,a:0,d:0}});
 const defOpp=()=>Array.from({length:14},(_,i)=>({id:"o"+uid()+i,num:String(i+1),first:"Adv",name:""}));
-const fresh=()=>({players:DEMO.map(p=>({...p})),match:newMatch(),actions:[],archive:[],opp:defOpp(),oact:[]});
-function fix(){S.players=Array.isArray(S.players)?S.players:DEMO.map(p=>({...p}));S.match=S.match&&typeof S.match==="object"?S.match:newMatch();S.match.scores=Array.isArray(S.match.scores)&&S.match.scores.length?S.match.scores:[{u:0,o:0}];S.match.adv=S.match.adv&&typeof S.match.adv==="object"?S.match.adv:{s:0,a:0,d:0};S.match.set=Number(S.match.set)>0?Math.min(Number(S.match.set),S.match.scores.length):1;S.actions=Array.isArray(S.actions)?S.actions:[];S.archive=Array.isArray(S.archive)?S.archive:[];S.opp=Array.isArray(S.opp)?S.opp:defOpp();S.oact=Array.isArray(S.oact)?S.oact:[]}
-function applyStarters(){if(!FD_STARTERS.length||!Array.isArray(S.players))return;const rank=new Map(FD_STARTERS.map((n,i)=>[String(n),i]));S.players.forEach(p=>{p.starter=rank.has(String(p.num))});S.players.sort((a,b)=>{const ar=rank.has(String(a.num))?rank.get(String(a.num)):999,br=rank.has(String(b.num))?rank.get(String(b.num)):999;return ar-br})}
+const fresh=()=>({players:DEMO.map(p=>({...p})),match:newMatch(),actions:[],archive:[],opp:defOpp(),oact:[],lineup:{}});
+function inferLineup(){
+ const role=p=>String(p.role||'').toLowerCase(),used=new Set();
+ const pick=names=>{const p=S.players.find(x=>!used.has(x.id)&&names.some(n=>role(x).includes(n)));if(p)used.add(p.id);return p?.num??''};
+ const slots=[pick(['setter','passeur']),pick(['outside','reception','r4']),pick(['middle','central']),pick(['opposite','pointu']),pick(['outside','reception','r4']),pick(['middle','central'])];
+ const selected=new Set(slots.filter(Boolean).map(String));
+ return slots.reduce((lineup,num,index)=>{let value=num;if(!value){const fallback=S.players.find(p=>p.num&&!selected.has(String(p.num)));if(fallback){value=fallback.num;selected.add(String(fallback.num))}}lineup[index+1]=value??'';return lineup},{});
+}
+function applyLineup(){if(!S.lineup||typeof S.lineup!=='object')S.lineup={};const rank=new Map(LINEUP_ZONES.map((z,i)=>[String(S.lineup[z]??''),i]).filter(([num])=>num));S.players.forEach(p=>{p.starter=rank.has(String(p.num))});S.players.sort((a,b)=>{const ar=rank.has(String(a.num))?rank.get(String(a.num)):999,br=rank.has(String(b.num))?rank.get(String(b.num)):999;return ar-br})}
+function fix(){S.players=Array.isArray(S.players)?S.players:DEMO.map(p=>({...p}));S.match=S.match&&typeof S.match==="object"?S.match:newMatch();S.match.scores=Array.isArray(S.match.scores)&&S.match.scores.length?S.match.scores:[{u:0,o:0}];S.match.adv=S.match.adv&&typeof S.match.adv==="object"?S.match.adv:{s:0,a:0,d:0};S.match.set=Number(S.match.set)>0?Math.min(Number(S.match.set),S.match.scores.length):1;S.actions=Array.isArray(S.actions)?S.actions:[];S.archive=Array.isArray(S.archive)?S.archive:[];S.opp=Array.isArray(S.opp)?S.opp:defOpp();S.oact=Array.isArray(S.oact)?S.oact:[];if(!S.lineup||typeof S.lineup!=='object'||!Object.keys(S.lineup).length)S.lineup=inferLineup();applyLineup()}
 let S;try{S=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){S=fresh()}
 if(!S.v&&!S.actions.length&&!S.archive.length)S=fresh();S.v=2;fix();
 let saveMsg="",applyingRemote=false,lastSyncedJson=JSON.stringify(S),lastSyncedState=JSON.parse(lastSyncedJson);
@@ -244,14 +259,15 @@ function fast(){const m=S.match,cur=m.scores[m.set-1],v=ui.lc?VAL[ui.lc]:null,se
  <div class=fk>${FR.map(r=>`<button class="fb ${ui.lr===r?"sel":""} ${v&&!v.includes(r)?"dis":""}" style="--c:var(--${COL[r]})" data-a=fr data-r="${r}">${r}</button>`).join("")}</div>
  <div class="fp o">${S.opp.map(p=>`<button class="fb ${ui.pl===p.id?"sel":""} ${p.starter?"st":""} ${ui.subp&&ui.subp.id===p.id?"sub":""}" data-a=ofp data-p=${p.id}>${esc(p.num)}</button>`).join("")}</div></div>`}
 const FDM_NAMES={S:'Service',R:'Réception',ATT:'Attaque',C:'Bloc',D:'Défense',REL:'Relance',P:'Passe'};
-function fdmPlayer(p,o){const selected=ui.pl===p.id,sub=ui.subp&&ui.subp.id===p.id;return `<button type="button" class="fdm-player ${selected?'sel':''} ${p.starter?'st':''} ${sub?'sub':''}" data-a=${o?'ofp':'fp'} data-p=${p.id}><b>${esc(p.num)}</b><span>${esc(p.first||'Joueur')}<small>${esc(p.name||'')}</small></span></button>`}
-function fdmTeam(players,o,title){return `<section class="fdm-team ${o?'away':'home'}"><header class=fdm-section-title><span class=fdm-step>1</span><div><h3>${esc(title)}</h3><small>${o?'Adversaire':'Notre équipe'} · ${players.length} joueurs</small></div></header><div class=fdm-players>${players.map(p=>fdmPlayer(p,o)).join('')}</div></section>`}
+function fdmPlayer(p,o){const selected=ui.pl===p.id,sub=ui.subp&&ui.subp.id===p.id,zone=!o?LINEUP_ZONES.find(z=>String(S.lineup?.[z]??'')===String(p.num)):'';return `<button type="button" class="fdm-player ${selected?'sel':''} ${p.starter?'st':''} ${sub?'sub':''}" data-a=${o?'ofp':'fp'} data-p=${p.id}><b>${esc(p.num)}</b><span>${esc(p.first||'Joueur')}<small>${zone?'P'+zone+(p.name?' · ':''):''}${esc(p.name||'')}</small></span></button>`}
+function fdmTeam(players,o,title){const sorted=[...players].sort((a,b)=>{const rank=num=>{const i=LINEUP_ZONES.findIndex(z=>String(S.lineup?.[z]??'')===String(num));return i<0?99:i};return rank(a.num)-rank(b.num)});return `<section class="fdm-team ${o?'away':'home'}"><header class=fdm-section-title><span class=fdm-step>1</span><div><h3>${esc(title)}</h3><small>${o?'Adversaire':'Notre équipe'} · ${sorted.length} joueurs</small></div></header><div class=fdm-players>${sorted.map(p=>fdmPlayer(p,o)).join('')}</div></section>`}
+function fdmLineup(){const options=selected=>S.players.map(p=>`<option value="${esc(p.num)}" ${String(selected??'')===String(p.num)?'selected':''}>${esc(p.num)} · ${esc(p.first)} ${esc(p.name)}</option>`).join('');return `<section class=fdm-lineup><header><strong>SIX DE DÉPART</strong><span>Notre équipe · modifiable</span></header><div class=fdm-lineup-grid>${LINEUP_ZONES.map(z=>`<label><span>P${z}</span><select data-f=lineup data-z=${z}><option value="">—</option>${options(S.lineup?.[z])}</select></label>`).join('')}</div></section>`}
 function fdmResultMeta(cat,r){if(r==='#')return SCK.includes(cat)?'POINT':'PARFAITE';if(r==='+')return 'POSITIF';if(r==='0')return ['ATT','D','REL'].includes(cat)?'REJOUÉ':'NEUTRE';if(r==='!')return cat==='R'?'3 MÈTRES':'RELANCE';if(r==='/')return cat==='ATT'?'CONTRÉE':'BLOCK-OUT';if(r==='-')return 'NÉGATIF';return 'FAUTE'}
 function fdmRecent(){const actions=[...S.actions.map(a=>({...a,away:false})),...S.oact.map(a=>({...a,away:true}))].sort((a,b)=>String(a.ts).localeCompare(String(b.ts))).slice(-4).reverse();return `<section class=fdm-recent><header><strong>DERNIÈRES ACTIONS</strong><span>Annulation disponible dans la barre supérieure</span></header>${actions.length?`<div class=fdm-recent-list>${actions.map(a=>`<div class=fdm-recent-item><span class=fdm-side ${a.away?'away':''}>${a.away?'ADV':'NOUS'}</span><b>#${esc(a.num)}</b><strong>${esc(a.r)}</strong><small>${a.z?esc(a.z):'—'}</small><time>${new Date(a.ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</time></div>`).join('')}</div>`:'<div class=fdm-empty>Aucune action enregistrée pour le moment.</div>'}</section>`}
 function fastUnified(){const m=S.match,cur=m.scores[m.set-1],v=ui.lc?VAL[ui.lc]:null,sel=ui.pl?(ui.side==='o'?S.opp:S.players).find(p=>p.id===ui.pl):null,catName=FDM_NAMES[ui.lc]||'';
  const selection=ui.sub?'⇄ Changement : choisissez le joueur sortant puis le joueur entrant, dans la même équipe':!sel?'Choisissez un joueur pour commencer':`${ui.side==='o'?m.opp:m.us} · #${esc(sel.num)} ${esc(sel.first)} ${esc(sel.name)}${catName?' · '+catName:''}${ui.lz?' · '+ui.lz:''}${ui.lr?' · note '+ui.lr:ui.lc?' · choisissez une note':' · choisissez une action'}`;
  return `<header class=fdm-top><div class=fdm-score><span class=fdm-set>Set ${m.set}</span><strong>${esc(m.us)}</strong><input class=sci type=number inputmode=numeric min=0 value="${cur.u}" data-f=sc data-s=u><span class=fdm-score-sep>:</span><input class=sci type=number inputmode=numeric min=0 value="${cur.o}" data-f=sc data-s=o><strong class=away>${esc(m.opp)}</strong></div><div class=fdm-toolbar>${m.scores.map((_,i)=>`<button class="tb ${m.set===i+1?'on':''}" data-a=set data-v=${i+1}>Set ${i+1}</button>`).join('')}${!m.done&&m.scores.length<5&&m.set===m.scores.length?`<button class="tb on" data-a=endset>${ui.es?'Confirmer fin du set '+m.set:'✅ Fin du set '+m.set}</button>`:''}<button class=tb data-a=undo>↶ Annuler</button><button class="tb ${ui.sub?'on':''}" data-a=subm>⇄ Changement</button><label class=tb><input type=checkbox ${ui.keep?'checked':''} data-f=keep> Garder le joueur</label><button class="tb ${m.done?'':'on'}" data-a=finm>${m.done?'↺ Reprendre':'🏁 Finir le match'}</button></div><div class=fdm-current><span class=fdm-dot></span><strong>${selection}</strong><small>${saveMsg}</small></div></header>
- <div class=fdm-layout>${fdmTeam(ui.sub?S.players:S.players.slice(0,14),false,m.us)}<section class=fdm-entry><div class=fdm-step-title><span class=fdm-step>2</span><h3>Action</h3></div><div class=fdm-actions>${FK.map(([c,t,col])=>`<button type="button" class="fdm-action ${ui.lc===c?'sel':''}" style="--c:${col}" data-a=fc data-k=${c}><span>${esc(FDM_NAMES[c])}</span><small>${t}</small></button>`).join('')}</div><div class=fdm-step-title><span class=fdm-step>3</span><h3>Zone <small>facultative</small></h3></div><div class=fdm-zones>${ZN.map(z=>`<button type="button" class="fdm-zone ${ui.lz===z?'sel':''}" data-a=fz data-z=${z}>${z}</button>`).join('')}</div><div class=fdm-step-title><span class=fdm-step>4</span><h3>Résultat</h3></div><div class=fdm-results>${FR.map(r=>`<button type="button" class="fdm-result ${ui.lr===r?'sel':''} ${v&&!v.includes(r)?'dis':''}" style="--c:var(--${COL[r]})" data-a=fr data-r="${r}"><b>${r}</b><small>${fdmResultMeta(ui.lc,r)}</small></button>`).join('')}</div><button type=button class="fdm-div ${ui.lz?'has-zone':''}" data-a=fdiv>ERREUR DIVERSE <span>+1 point à l’équipe adverse du joueur</span></button><div class=fdm-hint>${ui.lc&&!v?'Choisissez une action avant la note.':ui.last?'✔ '+esc(ui.last):'Joueur conservé après la saisie pour enchaîner rapidement.'}</div></section>${fdmTeam(S.opp,true,m.opp)}</div>${fdmRecent()}`;}
+ <div class=fdm-layout>${fdmTeam(S.players,false,m.us)}<section class=fdm-entry>${fdmLineup()}<div class=fdm-step-title><span class=fdm-step>2</span><h3>Action</h3></div><div class=fdm-actions>${FK.map(([c,t,col])=>`<button type="button" class="fdm-action ${ui.lc===c?'sel':''}" style="--c:${col}" data-a=fc data-k=${c}><span>${esc(FDM_NAMES[c])}</span><small>${t}</small></button>`).join('')}</div><div class=fdm-step-title><span class=fdm-step>3</span><h3>Zone <small>facultative</small></h3></div><div class=fdm-zones>${ZN.map(z=>`<button type="button" class="fdm-zone ${ui.lz===z?'sel':''}" data-a=fz data-z=${z}>${z}</button>`).join('')}</div><div class=fdm-step-title><span class=fdm-step>4</span><h3>Résultat</h3></div><div class=fdm-results>${FR.map(r=>`<button type="button" class="fdm-result ${ui.lr===r?'sel':''} ${v&&!v.includes(r)?'dis':''}" style="--c:var(--${COL[r]})" data-a=fr data-r="${r}"><b>${r}</b><small>${fdmResultMeta(ui.lc,r)}</small></button>`).join('')}</div><button type=button class="fdm-div ${ui.lz?'has-zone':''}" data-a=fdiv>ERREUR DIVERSE <span>+1 point à l’équipe adverse du joueur</span></button><div class=fdm-hint>${ui.lc&&!v?'Choisissez une action avant la note.':ui.last?'✔ '+esc(ui.last):'Joueur conservé après la saisie pour enchaîner rapidement.'}</div></section>${fdmTeam(S.opp,true,m.opp)}</div>${fdmRecent()}`;}
 function oppv(){const m=S.match,cur=m.scores[m.set-1],a=oagg(S,m.set),sa=S.oact.filter(x=>x.set===m.set).reduce((r,x)=>(r[x.pid]=(r[x.pid]||0)+1,r),{});
  return`<div class=top><div class=sc>${esc(m.us)} ${cur.u} : ${cur.o} ${esc(m.opp)}</div><div class=row>${m.scores.map((_,i)=>`<button class="tb ${m.set===i+1?"on":""}" data-a=set data-v=${i+1}>Set ${i+1}</button>`).join("")}${FD_BENCH?"":`<button class=tb data-a=undo>↶ Annuler</button>`}</div><small>${FD_BENCH?"Lecture seule · synchronisé en direct":"Joueurs adverses : les numéros se modifient dans ⚙ Match &amp; joueurs"}</small></div><div class="cards lv" id=cards style="--rw:${S.rows||2}">${S.opp.map(p=>card(p,a[p.id],sa[p.id]||0,true)).join("")}</div>`}
 function oppSetup(){const m=S.match;return`<div class=box><div class=row>Adversaire <input value="${esc(m.opp)}" data-f=m data-k=opp></div>
@@ -397,7 +413,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-a]")
  case"adv":m.adv[d.k]=Math.max(0,m.adv[d.k]+ +d.d);break;case"open":ui.open=!ui.open;break;
  case"sf":ui.set=+d.v;break;
  case"addp":S.players.push({id:uid(),num:"",first:"Nouveau",name:"",starter:false});break;
- case"delp":if(S.actions.some(a=>a.pid===d.p)){toast("Ce joueur a des actions : suppression impossible");r=false}else S.players=S.players.filter(p=>p.id!==d.p);break;
+ case"delp":if(S.actions.some(a=>a.pid===d.p)){toast("Ce joueur a des actions : suppression impossible");r=false}else{const p=S.players.find(x=>x.id===d.p);S.players=S.players.filter(x=>x.id!==d.p);if(p){Object.keys(S.lineup||{}).forEach(z=>{if(String(S.lineup[z])===String(p.num))S.lineup[z]=""});applyLineup()}}break;
  case"newm":arch();S.match=newMatch();S.actions=[];S.oact=[];break;case"demo":demo();break;
  case"dela":unsc(fa(d.i));S.actions=S.actions.filter(a=>a.id!==d.i);S.oact=S.oact.filter(a=>a.id!==d.i);break;
  case"oa":{const a=S.archive.find(x=>x.match.id===d.i);S.archive=S.archive.filter(x=>x!==a);arch();S.match=a.match;S.players=a.players;S.actions=a.actions;S.opp=a.opp||defOpp();S.oact=a.oact||[];ui.tab="live"}break;
@@ -413,10 +429,11 @@ document.addEventListener("dragover",e=>{if(FD_BENCH)return;const r=dragId&&e.ta
 document.addEventListener("drop",e=>{if(FD_BENCH)return;const r=dragId&&e.target.closest&&e.target.closest(".prow");if(!r)return;e.preventDefault();const to=S.players.findIndex(p=>p.id===r.dataset.pid),from=S.players.findIndex(p=>p.id===dragId);dragId=null;if(from<0||to<0||from===to){render();return}const [x]=S.players.splice(from,1);S.players.splice(to,0,x);save("drop");render()});
 document.addEventListener("dragend",()=>{dragId=null;document.querySelectorAll(".prow.ov").forEach(x=>x.classList.remove("ov"))});
 document.addEventListener("change",e=>{const t=e.target,d=t.dataset;if(!d.f)return;if(FD_BENCH&&d.f!=="cat")return;
+ if(d.f==="lineup"){const z=String(d.z);const value=String(t.value??'').trim();S.lineup=S.lineup&&typeof S.lineup==='object'?S.lineup:{};if(value){const other=LINEUP_ZONES.find(k=>k!==z&&String(S.lineup[k]??'')===value);if(other)S.lineup[other]=S.lineup[z]??''}S.lineup[z]=value;applyLineup();save("lineup");render();return}
  if(d.f==="logo"){const f=t.files[0];if(!f)return;const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,300/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);S.logo={d:c.toDataURL("image/png"),w:c.width,h:c.height};save("logo");render()};im.src=fr.result};fr.readAsDataURL(f);return}
  if(d.f==="imp"){const f=t.files[0];if(f)f.text().then(x=>{try{const j=JSON.parse(x);if(!j.players||!j.actions||!j.match)throw 0;S=j;fix();save("imp");render();toast("Données restaurées")}catch(er){toast("Fichier invalide")}});return}
  if(d.f==="m")S.match[d.k]=t.value;
- else if(d.f==="p"){const p=S.players.find(x=>x.id===d.p);p[d.k]=d.k==="starter"?t.checked:t.value;if(d.k==="num")S.actions.forEach(a=>{if(a.pid===p.id)a.num=p.num})}
+ else if(d.f==="p"){const p=S.players.find(x=>x.id===d.p),oldNum=p.num;p[d.k]=d.k==="starter"?t.checked:t.value;if(d.k==="num"){S.actions.forEach(a=>{if(a.pid===p.id)a.num=p.num});Object.keys(S.lineup||{}).forEach(z=>{if(String(S.lineup[z])===String(oldNum))S.lineup[z]=p.num});applyLineup()}}
  else if(d.f==="sc")S.match.scores[S.match.set-1][d.s]=Math.max(0,parseInt(t.value)||0);
  else if(d.f==="keep")ui.keep=t.checked;
  else if(d.f==="cat")ui.cat=t.value;
@@ -431,7 +448,7 @@ if(FD_LIVE){
   if(e.data.type==="fd-stats:remote-state"&&e.data.state){
    applyingRemote=true;
    try{
-    S=e.data.state;S.v=2;fix();applyStarters();
+    S=e.data.state;S.v=2;fix();
     const json=JSON.stringify(S);lastSyncedJson=json;lastSyncedState=JSON.parse(json);
     try{localStorage.setItem(KEY,json)}catch(err){}
     saveMsg="En direct v"+(e.data.revision||1);render();
@@ -447,8 +464,6 @@ if(FD_LIVE){
     try{localStorage.setItem(KEY,json)}catch(err){}
     render();
    }
-  }else if(e.data.type==="fd-stats:starters"&&Array.isArray(e.data.starters)){
-   FD_STARTERS=e.data.starters.map(String);applyStarters();save("starters");render();
   }
  });
  try{window.parent.postMessage({type:"fd-stats:ready",sessionId:FD_SESSION},location.origin)}catch(err){}

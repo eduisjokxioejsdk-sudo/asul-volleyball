@@ -53,6 +53,7 @@ export function computeVolleyStatsDelta(prevState, nextState) {
     addedOactIds: oactDiff.added,
     updatedOactIds: oactDiff.updated,
     deletedOactIds: oactDiff.deleted,
+    lineupChanged: stableJson(prev.lineup) !== stableJson(next.lineup),
     matchChanged: stableJson(prev.match) !== stableJson(next.match),
     playersChanged: stableJson(prev.players) !== stableJson(next.players),
     oppChanged: stableJson(prev.opp) !== stableJson(next.opp),
@@ -208,6 +209,9 @@ export function mergeVolleyStatsStates(remote, local, delta = {}, forceReplace =
     },
     actions: mergedActions,
     archive: Array.from(archiveMap.values()),
+    lineup: delta.lineupChanged
+      ? localState.lineup || {}
+      : remoteState.lineup || localState.lineup || {},
     opp:
       delta.oppChanged || !Array.isArray(remoteState.opp) || !remoteState.opp.length
         ? (localState.opp || remoteState.opp || [])
@@ -249,12 +253,50 @@ function mapTeamRoster(team, prefix = 'p') {
   });
 }
 
+function buildSeedLineup(players) {
+  const list = Array.isArray(players) ? players : [];
+  const used = new Set();
+  const findRole = (roles) => {
+    const found = list.find((player) => {
+      if (used.has(player.id)) return false;
+      const role = String(player.role || '').toLowerCase();
+      return roles.some((candidate) => role.includes(candidate));
+    });
+    if (found) used.add(found.id);
+    return found?.num ?? '';
+  };
+  const setter = findRole(['setter', 'passeur']);
+  const outside1 = findRole(['outside', 'reception', 'r4']);
+  const middle1 = findRole(['middle', 'central']);
+  const opposite = findRole(['opposite', 'pointu']);
+  const outside2 = findRole(['outside', 'reception', 'r4']);
+  const middle2 = findRole(['middle', 'central']);
+  const slots = [setter, outside1, middle1, opposite, outside2, middle2];
+  const selected = new Set(slots.filter(Boolean).map(String));
+  return slots.reduce((lineup, num, index) => {
+    let value = num;
+    if (!value) {
+      const fallback = list.find(
+        (player) => player.num && !selected.has(String(player.num))
+      );
+      if (fallback) {
+        value = fallback.num;
+        selected.add(String(fallback.num));
+      }
+    }
+    lineup[index + 1] = value ?? '';
+    return lineup;
+  }, {});
+}
+
 /** Construit les noms d'équipes et effectifs initiaux pour préremplir Volley Stats. */
 export function buildInitialVolleyStatsSeed(session, homeTeam = null, awayTeam = null) {
+  const players = mapTeamRoster(homeTeam, 'us');
   return {
     us: String(session?.team1_name || homeTeam?.name || 'Notre équipe').trim() || 'Notre équipe',
     opp: String(session?.team2_name || awayTeam?.name || 'Adversaire').trim() || 'Adversaire',
-    players: mapTeamRoster(homeTeam, 'us'),
+    players,
     oppPlayers: mapTeamRoster(awayTeam, 'opp'),
+    lineup: buildSeedLineup(players),
   };
 }

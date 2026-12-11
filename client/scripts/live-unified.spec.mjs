@@ -165,17 +165,20 @@ try {
     'les joueurs sont affichés un par ligne dans chaque équipe',
     inputHtml.includes('.fdm-players{display:grid;grid-template-columns:1fr;')
   );
-  const messageHandler = windowListeners.get('message')?.[0];
-  if (messageHandler) {
-    messageHandler({
-      origin: 'http://localhost',
-      data: { sessionId: 'test', type: 'fd-stats:starters', starters: ['7', '3'] },
-    });
-  }
-  const pinnedOrder = vm.runInContext('S.players.slice(0, 2).map((p) => p.num)', sandbox);
+  vm.runInContext("S.lineup = { 1: '7', 2: '3' }; applyLineup();", sandbox);
+  const lineupMarkup = vm.runInContext('fdmLineup()', sandbox);
   check(
-    'les titulaires de Distribution sont épinglés en tête',
-    pinnedOrder[0] === 7 && pinnedOrder[1] === 3,
+    'un six de départ modifiable est présent dans la saisie',
+    lineupMarkup.includes('SIX DE DÉPART') &&
+      (lineupMarkup.match(/data-f=lineup/g) || []).length === 6
+  );
+  const pinnedOrder = vm.runInContext(
+    'S.players.slice(0, 2).map((p) => [p.num, p.starter])',
+    sandbox
+  );
+  check(
+    'le six de départ épingle et ordonne les joueurs saisis',
+    pinnedOrder[0][0] === 7 && pinnedOrder[0][1] === true && pinnedOrder[1][0] === 3,
     JSON.stringify(pinnedOrder)
   );
   check(
