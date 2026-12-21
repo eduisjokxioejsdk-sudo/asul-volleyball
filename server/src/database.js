@@ -466,15 +466,37 @@ db.serialize(() => {
     kind TEXT NOT NULL,
     start_x REAL NOT NULL,
     start_y REAL NOT NULL,
+    via_x REAL,
+    via_y REAL,
     end_x REAL NOT NULL,
     end_y REAL NOT NULL,
     result TEXT NOT NULL,
+    serve_type TEXT,
     set_number INTEGER,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (match_id) REFERENCES trajectory_matches(id) ON DELETE CASCADE
   )`);
 
   db.run('CREATE INDEX IF NOT EXISTS idx_trajectory_shots_match ON trajectory_shots (match_id, team_side, kind)');
+
+  pendingMigrations += 1;
+  db.all('PRAGMA table_info(trajectory_shots)', (err, columns) => {
+    if (err) return migrationDone();
+    const names = (columns || []).map((c) => c.name);
+    if (!names.length) return migrationDone();
+    const steps = [];
+    if (!names.includes('via_x')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN via_x REAL');
+    if (!names.includes('via_y')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN via_y REAL');
+    if (!names.includes('serve_type')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN serve_type TEXT');
+    const runNext = (index) => {
+      if (index >= steps.length) return migrationDone();
+      db.run(steps[index], (stepErr) => {
+        if (stepErr) console.warn(`Migration trajectory_shots : ${stepErr.message}`);
+        runNext(index + 1);
+      });
+    };
+    runNext(0);
+  });
 
   // Montages vidéo (générateur de compilations d'actions / rallies)
   db.run(`CREATE TABLE IF NOT EXISTS video_montages (

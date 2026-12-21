@@ -60,6 +60,7 @@ function CourtSvg({
   shots,
   start,
   hover,
+  blockOutPending,
   regrouping,
   regroupHover,
   onCourtClick,
@@ -117,7 +118,7 @@ function CourtSvg({
       if (startedDrag || dragging) return;
     }
 
-    if (onMove && (start || regrouping)) {
+    if (onMove && (start || regrouping || blockOutPending)) {
       onMove(point);
     }
   };
@@ -294,9 +295,11 @@ function CourtSvg({
           s'effacent pour bien les distinguer). */}
       {shots.map((shot, index) => {
         const color = resultColor(shot.result);
-        const path = shotPath(shot.start, shot.end, shot.result);
+        const path = shotPath(shot.start, shot.end, shot.result, shot.via);
         const isSelected = selected.has(index);
         const strokeColor = isSelected ? SELECTION_COLOR : color;
+        const isFloatServe = shot.kind === 'serve' && shot.serve_type === 'float';
+        const serveTypeTitle = shot.kind === 'serve' ? (isFloatServe ? ' (Flottant)' : ' (Smashé)') : '';
         return (
           <g
             key={shot.id ?? `${shot.result}-${index}`}
@@ -304,7 +307,7 @@ function CourtSvg({
             className={`${isSelected ? 'tj-shot selected' : 'tj-shot'}${canClickShots ? ' clickable' : ''}`}
             opacity={hasSelection && !isSelected ? 0.22 : 1}
           >
-            <title>{`${resultLabel(shot.result)} — de (${shot.start.x} ; ${shot.start.y}) à (${shot.end.x} ; ${shot.end.y})`}</title>
+            <title>{`${resultLabel(shot.result)}${serveTypeTitle} — de (${shot.start.x} ; ${shot.start.y})${shot.via ? ` via (${shot.via.x} ; ${shot.via.y})` : ''} à (${shot.end.x} ; ${shot.end.y})`}</title>
             {canSelectShots && (
               <path
                 className="tj-shot-hit"
@@ -330,6 +333,7 @@ function CourtSvg({
               fill="none"
               stroke={strokeColor}
               strokeWidth={isSelected ? 2.4 : 1.5}
+              strokeDasharray={isFloatServe ? '3.2 2.4' : undefined}
               strokeLinecap="round"
               opacity={isSelected && regrouping && regroupHover ? 0.35 : 1}
               markerEnd={isSelected ? `url(#${markerId}-selection)` : `url(#${markerId}-${shot.result})`}
@@ -341,6 +345,9 @@ function CourtSvg({
               fill={strokeColor}
               fillOpacity={isSelected && regrouping && regroupHover ? 0.35 : 0.8}
             />
+            {shot.via && (
+              <circle cx={shot.via.x} cy={shot.via.y} r={isSelected ? 1.7 : 1.3} fill={strokeColor} />
+            )}
             <circle cx={shot.end.x} cy={shot.end.y} r={isSelected ? 1.5 : 1.1} fill={strokeColor} />
           </g>
         );
@@ -413,6 +420,39 @@ function CourtSvg({
           )}
         </g>
       )}
+
+      {/* 3e point du bloc-out : segment attaquant → bloc posé, aperçu vert jusqu'au curseur */}
+      {blockOutPending && (
+        <g pointerEvents="none">
+          <path
+            d={shotPath(blockOutPending.start, blockOutPending.via, 'block_out').d}
+            fill="none"
+            stroke={resultColor('block_out')}
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+          <circle cx={blockOutPending.start.x} cy={blockOutPending.start.y} r="1.6" fill={resultColor('block_out')} />
+          <circle
+            cx={blockOutPending.via.x}
+            cy={blockOutPending.via.y}
+            r="2.1"
+            fill={resultColor('block_out')}
+            stroke="#151311"
+            strokeWidth="0.45"
+          />
+          {hover && (
+            <path
+              d={shotPath(blockOutPending.via, hover, 'block_out').d}
+              fill="none"
+              stroke={resultColor('block_out')}
+              strokeWidth="1.4"
+              strokeDasharray="4 3"
+              markerEnd={`url(#${markerId}-block_out)`}
+              opacity="0.95"
+            />
+          )}
+        </g>
+      )}
     </svg>
   );
 }
@@ -437,6 +477,9 @@ export default function TrajectoryCourt({
   kind,
   teams,
   onComplete,
+  blockOutPending = null,
+  onCompleteBlockOut,
+  onCancelBlockOut,
   onRemoveLast,
   onRegroup,
   onDeleteShots,
@@ -517,9 +560,14 @@ export default function TrajectoryCourt({
   // Échap annule d'abord le tracé en cours, puis le choix du point de regroupement, puis la sélection.
   // Suppr / Retour arrière supprime les flèches sélectionnées (hors champ de saisie).
   useEffect(() => {
-    if (!start && !regrouping && selectedIndexes.length === 0 && !selection) return undefined;
+    if (!start && !regrouping && !blockOutPending && selectedIndexes.length === 0 && !selection) return undefined;
     const onKey = (event) => {
       if (event.key === 'Escape') {
+        if (blockOutPending) {
+          setHover(null);
+          if (typeof onCancelBlockOut === 'function') onCancelBlockOut();
+          return;
+        }
         if (start) {
           setStart(null);
           setHover(null);
@@ -537,6 +585,7 @@ export default function TrajectoryCourt({
         canDelete &&
         !start &&
         !regrouping &&
+        !blockOutPending &&
         selectedIndexes.length > 0
       ) {
         const tag = event.target?.tagName;
@@ -553,7 +602,7 @@ export default function TrajectoryCourt({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [start, regrouping, selectedIndexes.length, selection, canDelete, cancelRegroup, clearSelection, deleteSelected]);
+  }, [start, regrouping, blockOutPending, selectedIndexes.length, selection, canDelete, onCancelBlockOut, cancelRegroup, clearSelection, deleteSelected]);
 
   const startSelection = (point, shiftKey = false) => {
     dragStateRef.current = {
@@ -616,7 +665,7 @@ export default function TrajectoryCourt({
       setRegroupHover(point);
       return;
     }
-    if (!readOnly && start) {
+    if (!readOnly && (start || blockOutPending)) {
       setHover(point);
     }
   };
@@ -628,9 +677,16 @@ export default function TrajectoryCourt({
     );
   };
 
-  const handleCourtClick = (point, hitIdx, event) => {
+  const handleCourtClick = (point, hitIdx) => {
     if (suppressNextClickRef.current) {
       suppressNextClickRef.current = false;
+      return;
+    }
+
+    // 0. 3e point du bloc-out : où la balle est partie après avoir touché le bloc.
+    if (!readOnly && blockOutPending && typeof onCompleteBlockOut === 'function') {
+      setHover(null);
+      onCompleteBlockOut(point);
       return;
     }
 
@@ -654,16 +710,15 @@ export default function TrajectoryCourt({
       return;
     }
 
-    // 3. Mode annotation : si une sélection est active ou Maj enfoncée, on édite la sélection.
-    if (!start && (selectedIndexes.length > 0 || event?.shiftKey)) {
-      if (hitIdx !== null) {
-        toggleShotIndex(hitIdx);
-        return;
-      }
-      if (selectedIndexes.length > 0) {
-        clearSelection();
-        return;
-      }
+    // 3. Mode annotation : clic direct sur une flèche (hors tracé en cours) = sélection/désélection,
+    // clic à vide quand une sélection est active = efface la sélection.
+    if (!start && hitIdx !== null) {
+      toggleShotIndex(hitIdx);
+      return;
+    }
+    if (!start && selectedIndexes.length > 0) {
+      clearSelection();
+      return;
     }
 
     // 4. Tracé normal d'une nouvelle flèche en 2 clics.
@@ -678,15 +733,15 @@ export default function TrajectoryCourt({
   );
   const counts = countByResult(countedShots);
 
-  const canSelectShots = shots.length > 0 && !start && !regrouping;
-  const canClickShots =
-    shots.length > 0 && !start && !regrouping && (readOnly || selectedIndexes.length > 0);
+  const canSelectShots = shots.length > 0 && !start && !regrouping && !blockOutPending;
+  const canClickShots = canSelectShots;
 
   const courtProps = {
     teams,
     shots,
     start: readOnly ? null : start,
     hover: readOnly ? null : hover,
+    blockOutPending: readOnly ? null : blockOutPending,
     regrouping,
     regroupHover,
     selection,
@@ -704,17 +759,38 @@ export default function TrajectoryCourt({
 
   const renderStatsBar = () => (
     <div className="tj-card-stats">
-      {shots.length === 0 && (
+      {blockOutPending && (
+        <>
+          <span className="tj-regroup-prompt" style={{ color: '#34a853' }}>
+            Bloc-out : cliquez où la balle est partie après le bloc
+          </span>
+          {typeof onCancelBlockOut === 'function' && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setHover(null);
+                onCancelBlockOut();
+              }}
+              title="Annuler le bloc-out (Échap)"
+            >
+              Annuler
+            </button>
+          )}
+        </>
+      )}
+
+      {!blockOutPending && shots.length === 0 && (
         <span className="tj-hint">
           {readOnly ? 'Aucune flèche pour ce joueur.' : '1er clic : départ · 2e clic : arrivée.'}
         </span>
       )}
 
-      {shots.length > 0 && selectedIndexes.length === 0 && !start && (
+      {!blockOutPending && shots.length > 0 && selectedIndexes.length === 0 && !start && (
         <span className="tj-hint">
           {readOnly
             ? 'Glissez sur le terrain (ou cliquez sur une flèche) pour sélectionner.'
-            : '1er clic : départ · 2e clic : arrivée · Glissez pour sélectionner des flèches.'}
+            : '1er clic : départ · 2e clic : arrivée · Cliquez sur une flèche (ou glissez) pour sélectionner.'}
         </span>
       )}
 

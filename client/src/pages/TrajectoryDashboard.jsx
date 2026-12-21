@@ -17,6 +17,8 @@ import ShortcutSettings from '../components/ShortcutSettings';
 import useKindShortcut from '../hooks/useKindShortcut';
 import { teamsAPI, trajectoryAPI } from '../services/api';
 import {
+  DEFAULT_SERVE_TYPE,
+  SERVE_TYPES,
   TRAJECTORY_KINDS,
   TRAJECTORY_RESULTS,
   countByResult,
@@ -53,7 +55,9 @@ export default function TrajectoryDashboard() {
   const [error, setError] = useState(null);
   const [side, setSide] = useState('home');
   const [kind, setKind] = useState('serve');
+  const [serveType, setServeType] = useState(DEFAULT_SERVE_TYPE);
   const [pending, setPending] = useState(null); // flèche en attente d'issue
+  const [blockOutPending, setBlockOutPending] = useState(null); // 3e point bloc-out en attente
   const [saving, setSaving] = useState(false);
   const [flash, setFlash] = useState(null);
   const [renaming, setRenaming] = useState(false);
@@ -66,6 +70,7 @@ export default function TrajectoryDashboard() {
   const flashTimer = useRef(null);
 
   useEffect(() => { loadedRef.current = false; }, [id]);
+  useEffect(() => { setBlockOutPending(null); }, [side, kind]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -162,7 +167,7 @@ export default function TrajectoryDashboard() {
   // --- Interactions ---------------------------------------------------------
   const handleComplete = useCallback(
     (player, from, to, result) => {
-      const base = { team_side: side, player_number: player.number, kind, start: from, end: to, set_number: null };
+      const base = { team_side: side, player_number: player.number, kind, start: from, end: to, serve_type: kind === 'serve' ? serveType : null, set_number: null };
       if (result) {
         // Arrivée hors des lignes : aucune question posée, la flèche est rouge.
         addShot({ ...base, result });
@@ -171,7 +176,7 @@ export default function TrajectoryDashboard() {
       }
       setPending({ ...base, player });
     },
-    [side, kind, addShot, notify]
+    [side, kind, serveType, addShot, notify]
   );
 
   const handleRegroup = useCallback(
@@ -204,6 +209,12 @@ export default function TrajectoryDashboard() {
 
   const chooseResult = (result) => {
     if (!pending) return;
+    if (result === 'block_out') {
+      setBlockOutPending({ ...pending, via: pending.end });
+      setPending(null);
+      notify(true, `Bloc-out (n°${pending.player_number}) : cliquez où la balle est partie après le bloc.`);
+      return;
+    }
     addShot({ ...pending, result });
     notify(true, `${resultLabel(result)} — n°${pending.player_number} (${kindLabel}).`);
     setPending(null);
@@ -389,6 +400,20 @@ export default function TrajectoryDashboard() {
                 {currentName}
                 {opponentName ? ` vs ${opponentName}` : ''}
               </span>
+              {kind === 'serve' && (
+                <div className="dv-stat-tabs" title="Type de service par défaut (Smashé = trait plein, Flottant = pointillés)">
+                  {SERVE_TYPES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className={`video-tab ${serveType === st.id ? 'active' : ''}`}
+                      onClick={() => setServeType(st.id)}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="tj-toolbar-spacer" />
               <div className="tj-legend">
                 {legendResults.map((r) => (
@@ -457,6 +482,30 @@ export default function TrajectoryDashboard() {
                       teams={{ left: currentName, right: opponentName }}
                       shots={playerShots}
                       onComplete={(from, to, result) => handleComplete(player, from, to, result)}
+                      blockOutPending={
+                        blockOutPending &&
+                        blockOutPending.team_side === side &&
+                        blockOutPending.kind === kind &&
+                        Number(blockOutPending.player_number) === player.number
+                          ? blockOutPending
+                          : null
+                      }
+                      onCompleteBlockOut={(endPoint) => {
+                        if (!blockOutPending || !endPoint) return;
+                        addShot({
+                          team_side: blockOutPending.team_side,
+                          player_number: blockOutPending.player_number,
+                          kind: blockOutPending.kind,
+                          start: blockOutPending.start,
+                          via: blockOutPending.via,
+                          end: endPoint,
+                          result: 'block_out',
+                          set_number: blockOutPending.set_number ?? null,
+                        });
+                        notify(true, `Bloc-out — n°${blockOutPending.player_number} (${kindLabel}).`);
+                        setBlockOutPending(null);
+                      }}
+                      onCancelBlockOut={() => setBlockOutPending(null)}
                       onRemoveLast={() => removeLastForPlayer(side, kind, player.number)}
                       onRegroup={(targetShots, newStart) => handleRegroup(player, targetShots, newStart)}
                       onDeleteShots={(targetShots) => handleDeleteSelected(player, targetShots)}
@@ -493,6 +542,42 @@ export default function TrajectoryDashboard() {
                 n°{pending.player_number}
                 {pending.player?.name ? ` · ${pending.player.name}` : ''} · {kindLabelOf(pending.kind)} · {currentName}
               </p>
+              {pending.kind === 'serve' && (
+                <div
+                  className="dv-stat-tabs"
+                  style={{ marginBottom: 12, justifyContent: 'center' }}
+                  role="group"
+                  aria-label="Type de service"
+                >
+                  {SERVE_TYPES.map((st) => {
+                    const active = (pending.serve_type || serveType) === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        className={`video-tab ${active ? 'active' : ''}`}
+                        onClick={() => {
+                          setServeType(st.id);
+                          setPending((prev) => (prev ? { ...prev, serve_type: st.id } : prev));
+                        }}
+                      >
+                        <svg width="24" height="10" aria-hidden="true" style={{ marginRight: 6 }}>
+                          <line
+                            x1="1"
+                            y1="5"
+                            x2="23"
+                            y2="5"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeDasharray={st.id === 'float' ? '3.5 2.5' : undefined}
+                          />
+                        </svg>
+                        {st.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="tj-result-grid">
                 {popupResultsFor(pending.kind).map((rid) => (
                   <button

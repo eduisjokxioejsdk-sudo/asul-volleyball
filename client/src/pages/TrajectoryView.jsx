@@ -18,6 +18,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import TrajectoryCourt from '../components/TrajectoryCourt';
 import TrajectoryFilter from '../components/TrajectoryFilter';
 import TrajectoryZoneFilter from '../components/TrajectoryZoneFilter';
+import TrajectoryServeTypeFilter from '../components/TrajectoryServeTypeFilter';
 import ShortcutSettings from '../components/ShortcutSettings';
 import useKindShortcut from '../hooks/useKindShortcut';
 import { trajectoryAPI } from '../services/api';
@@ -25,6 +26,7 @@ import {
   TRAJECTORY_KINDS,
   countByResult,
   filterShots,
+  filterShotsByServeType,
   filterShotsByZone,
   normalizeResultForKind,
   regroupShotsToStart,
@@ -57,6 +59,7 @@ export default function TrajectoryView({ user }) {
   const [kind, setKind] = useState('serve');
   const [hidden, setHidden] = useState([]); // issues masquées par le filtre
   const [zone, setZone] = useState('all'); // poste de départ des attaques affichées
+  const [serveType, setServeType] = useState('all'); // type de service affiché ('all', 'smashed', 'float')
   const [flash, setFlash] = useState(null);
   const [saving, setSaving] = useState(false);
   const [hasSavedEdit, setHasSavedEdit] = useState(false);
@@ -178,8 +181,12 @@ export default function TrajectoryView({ user }) {
   // Le tri par poste de départ ne concerne que les attaques (les services
   // restent affichés) : il précède le filtre des issues.
   const zoneShots = useMemo(
-    () => filterShotsByZone(sideShots, zone === 'all' ? [] : [zone], side),
-    [sideShots, zone, side]
+    () =>
+      filterShotsByServeType(
+        filterShotsByZone(sideShots, zone === 'all' ? [] : [zone], side),
+        serveType
+      ),
+    [sideShots, zone, side, serveType]
   );
   const shownShots = useMemo(() => filterShots(zoneShots, hidden), [zoneShots, hidden]);
   const recap = useMemo(() => countByResult(shownShots), [shownShots]);
@@ -319,6 +326,7 @@ export default function TrajectoryView({ user }) {
                 {opponentName ? ` vs ${opponentName}` : ''}
               </span>
               <div className="tj-toolbar-spacer" />
+              {kind === 'serve' && <TrajectoryServeTypeFilter value={serveType} onChange={setServeType} />}
               {kind === 'attack' && (
                 <TrajectoryZoneFilter value={zone} onChange={setZone} />
               )}

@@ -29,6 +29,7 @@ import {
 /** Issues possibles d'une frappe. `arc` = flèche en arc (feinte). */
 export const TRAJECTORY_RESULTS = [
   { id: 'point', label: 'Point', short: 'Point', color: '#34a853', arc: false },
+  { id: 'block_out', label: 'Bloc-out', short: 'Bloc-out', color: '#34a853', arc: false },
   { id: 'feinte_point', label: 'Feinte point', short: 'Feinte pt', color: '#34a853', arc: true },
   { id: 'continuite', label: 'Continuité', short: 'Continuité', color: '#4285f4', arc: false },
   { id: 'feinte_continuite', label: 'Feinte continuité', short: 'Feinte cont', color: '#4285f4', arc: true },
@@ -42,8 +43,8 @@ export const TRAJECTORY_RESULTS = [
 /** Issue attribuée automatiquement quand la flèche sort du terrain. */
 export const OUT_RESULT = 'out';
 
-/** Choix proposés dans la popup pour une ATTAQUE (les feintes y ont leur place). */
-export const POPUP_RESULTS = ['point', 'feinte_point', 'feinte_continuite', 'continuite', 'faute', 'contree'];
+/** Choix proposés dans la popup pour une ATTAQUE (les feintes et le bloc-out y ont leur place). */
+export const POPUP_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'faute', 'contree'];
 
 /** Choix proposés dans la popup pour un SERVICE : pas de feinte au service. */
 export const SERVE_RESULTS = ['point', 'continuite', 'faute'];
@@ -66,6 +67,7 @@ export function popupResultsFor(kind) {
  */
 export function normalizeResultForKind(result, kind) {
   if (kind !== 'serve') return result;
+  if (result === 'block_out') return 'point';
   if (result === 'feinte_point') return 'point';
   if (result === 'feinte_continuite') return 'continuite';
   if (result === 'contree') return 'continuite';
@@ -77,6 +79,22 @@ export const TRAJECTORY_KINDS = [
   { id: 'serve', label: 'Services' },
   { id: 'attack', label: 'Attaque' },
 ];
+
+/** Types de service : smashé (trait plein) ou flottant (pointillés). */
+export const SERVE_TYPES = [
+  { id: 'smashed', label: 'Smashé' },
+  { id: 'float', label: 'Flottant' },
+];
+
+export const DEFAULT_SERVE_TYPE = 'smashed';
+
+export function normalizeServeType(value) {
+  return value === 'float' ? 'float' : DEFAULT_SERVE_TYPE;
+}
+
+export function serveTypeLabel(value) {
+  return normalizeServeType(value) === 'float' ? 'Flottant' : 'Smashé';
+}
 
 const RESULT_BY_ID = new Map(TRAJECTORY_RESULTS.map((r) => [r.id, r]));
 const FALLBACK_RESULT = { id: 'inconnu', label: 'Issue inconnue', short: '—', color: '#8b8b8b', arc: false };
@@ -197,8 +215,18 @@ export function arcPath(from, to, bulge = ARC_BULGE) {
   };
 }
 
-/** Tracé d'une flèche selon l'issue : arc pour les feintes, droite sinon. */
-export function shotPath(from, to, resultId) {
+/** Tracé d'une flèche selon l'issue : ligne brisée en 3 points pour bloc-out, arc pour les feintes, droite sinon. */
+export function shotPath(from, to, resultId, via = null) {
+  if (via && Number.isFinite(via.x) && Number.isFinite(via.y)) {
+    const vx = r1(via.x);
+    const vy = r1(via.y);
+    return {
+      d: `M ${r1(from.x)} ${r1(from.y)} L ${vx} ${vy} L ${r1(to.x)} ${r1(to.y)}`,
+      control: null,
+      arc: false,
+      via: { x: vx, y: vy },
+    };
+  }
   return resultIsArc(resultId) ? arcPath(from, to) : straightPath(from, to);
 }
 
@@ -270,10 +298,12 @@ function quadraticPoints(from, control, to, steps = 8) {
  */
 export function shotHitsRect(shot, rect) {
   if (!shot || !shot.start || !shot.end || !rect) return false;
-  const path = shotPath(shot.start, shot.end, shot.result);
+  const path = shotPath(shot.start, shot.end, shot.result, shot.via);
   const points = path.arc && path.control
     ? quadraticPoints(shot.start, path.control, shot.end)
-    : [shot.start, shot.end];
+    : path.via
+      ? [shot.start, path.via, shot.end]
+      : [shot.start, shot.end];
   for (let i = 0; i < points.length - 1; i += 1) {
     if (segmentHitsRect(points[i], points[i + 1], rect)) return true;
   }
@@ -436,6 +466,16 @@ export function filterShotsByZone(shots, zones, side = 'home') {
   return list.filter((shot) => shot.kind !== 'attack' || wanted.has(attackZone(shot.start, side)));
 }
 
+/**
+ * Filtre les services selon leur type ('smashed' ou 'float'). Les attaques ne
+ * sont pas concernées : elles restent affichées.
+ */
+export function filterShotsByServeType(shots, serveType = 'all') {
+  const list = shots || [];
+  if (!serveType || serveType === 'all') return list;
+  return list.filter((shot) => shot.kind !== 'serve' || normalizeServeType(shot.serve_type) === serveType);
+}
+
 /** Compteurs à zéro, une entrée par issue. */
 export function emptyCounts() {
   const out = {};
@@ -478,7 +518,7 @@ export function shotsReport(shots) {
   const attack = countByResult(list.filter((s) => s.kind === 'attack'));
   const counts = countByResult(list);
   const total = list.length;
-  const points = counts.point + counts.feinte_point;
+  const points = counts.point + counts.feinte_point + (counts.block_out || 0);
   const continuity = counts.continuite + counts.feinte_continuite;
   const errors = counts.faute + counts.out;
   return {
@@ -556,14 +596,21 @@ export function rosterOf(team) {
 
 /** Ligne de base `trajectory_shots` → flèche utilisée par l'écran. */
 export function shotFromRow(row) {
+  const kind = row?.kind || 'serve';
+  const via = row?.via_x != null && row?.via_y != null
+    && Number.isFinite(Number(row.via_x)) && Number.isFinite(Number(row.via_y))
+    ? { x: Number(row.via_x), y: Number(row.via_y) }
+    : null;
   return {
     id: row?.id ?? null,
     team_side: row?.team_side || 'home',
     player_number: Number(row?.player_number) || 0,
-    kind: row?.kind || 'serve',
+    kind,
     start: { x: Number(row?.start_x) || 0, y: Number(row?.start_y) || 0 },
+    via,
     end: { x: Number(row?.end_x) || 0, y: Number(row?.end_y) || 0 },
     result: row?.result || OUT_RESULT,
+    serve_type: kind === 'serve' ? normalizeServeType(row?.serve_type) : null,
     set_number: row?.set_number ?? null,
   };
 }
@@ -575,8 +622,10 @@ export function shotToRow(shot) {
     player_number: Number(shot.player_number),
     kind: shot.kind,
     start: { x: r1(shot.start.x), y: r1(shot.start.y) },
+    via: shot.via ? { x: r1(shot.via.x), y: r1(shot.via.y) } : null,
     end: { x: r1(shot.end.x), y: r1(shot.end.y) },
     result: shot.result,
+    serve_type: shot.kind === 'serve' ? normalizeServeType(shot.serve_type) : null,
     set_number: shot.set_number ?? null,
   };
 }

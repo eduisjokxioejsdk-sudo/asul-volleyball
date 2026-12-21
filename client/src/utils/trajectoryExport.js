@@ -33,17 +33,24 @@ export function slugify(name) {
     .slice(0, 60);
 }
 
-/** Une flèche acceptée telle quelle (start/end) ou en colonnes (start_x…). */
+/** Une flèche acceptée telle quelle (start/via/end) ou en colonnes (start_x…). */
 function normalizeShot(shot) {
   const start = shot?.start || { x: shot?.start_x, y: shot?.start_y };
+  const rawVia = shot?.via || (shot?.via_x != null && shot?.via_y != null ? { x: shot.via_x, y: shot.via_y } : null);
+  const via = rawVia && Number.isFinite(Number(rawVia.x)) && Number.isFinite(Number(rawVia.y))
+    ? { x: Number(rawVia.x), y: Number(rawVia.y) }
+    : null;
+  const kind = shot?.kind === 'attack' ? 'attack' : 'serve';
   const end = shot?.end || { x: shot?.end_x, y: shot?.end_y };
   return {
     team_side: shot?.team_side === 'away' ? 'away' : 'home',
     player_number: Number(shot?.player_number) || 0,
-    kind: shot?.kind === 'attack' ? 'attack' : 'serve',
+    kind,
     start: { x: Number(start?.x) || 0, y: Number(start?.y) || 0 },
+    via,
     end: { x: Number(end?.x) || 0, y: Number(end?.y) || 0 },
     result: shot?.result || 'out',
+    serve_type: kind === 'serve' ? (shot?.serve_type === 'float' ? 'float' : 'smashed') : null,
   };
 }
 
@@ -206,6 +213,7 @@ export const VIEWER_JS = `(function () {
   // ---- Catalogues (identiques à l'application) ---------------------------
   var RESULTS = {
     point: { label: 'Point', short: 'Point', color: '#34a853', arc: false },
+    block_out: { label: 'Bloc-out', short: 'Bloc-out', color: '#34a853', arc: false },
     feinte_point: { label: 'Feinte point', short: 'Feinte pt', color: '#34a853', arc: true },
     continuite: { label: 'Continuité', short: 'Continuité', color: '#4285f4', arc: false },
     feinte_continuite: { label: 'Feinte continuité', short: 'Feinte cont', color: '#4285f4', arc: true },
@@ -214,7 +222,7 @@ export const VIEWER_JS = `(function () {
     out: { label: 'Dehors', short: 'Dehors', color: '#ea4335', arc: false }
   };
   var SERVE_RESULTS = ['point', 'continuite', 'faute', 'out'];
-  var ATTACK_RESULTS = ['point', 'feinte_point', 'feinte_continuite', 'continuite', 'faute', 'contree', 'out'];
+  var ATTACK_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'faute', 'contree', 'out'];
   var ROLE_COLORS = { setter: '#4c9be8', opposite: '#e8a33d', outside: '#5fbf87', middle: '#b06fd6', libero: '#e8734c', universal: '#8b8b8b' };
   var ROLE_SHORT = { setter: 'PAS', opposite: 'POI', outside: 'RÉC', middle: 'CEN', libero: 'LIB', universal: 'POL' };
 
@@ -257,6 +265,9 @@ export const VIEWER_JS = `(function () {
     return 'M ' + r1(from.x) + ' ' + r1(from.y) + ' Q ' + r1(c.x) + ' ' + r1(c.y) + ' ' + r1(to.x) + ' ' + r1(to.y);
   }
   function shotPath(shot) {
+    if (shot.via && isFinite(shot.via.x) && isFinite(shot.via.y)) {
+      return 'M ' + r1(shot.start.x) + ' ' + r1(shot.start.y) + ' L ' + r1(shot.via.x) + ' ' + r1(shot.via.y) + ' L ' + r1(shot.end.x) + ' ' + r1(shot.end.y);
+    }
     var meta = RESULTS[shot.result];
     return meta && meta.arc ? arcPath(shot.start, shot.end) : straightPath(shot.start, shot.end);
   }
@@ -280,6 +291,7 @@ export const VIEWER_JS = `(function () {
   }
   // Une feinte est un arc : on l'échantillonne en petits segments.
   function shotPoints(shot) {
+    if (shot.via && isFinite(shot.via.x) && isFinite(shot.via.y)) return [shot.start, shot.via, shot.end];
     var meta = RESULTS[shot.result];
     if (!(meta && meta.arc)) return [shot.start, shot.end];
     var c = arcControl(shot.start, shot.end);
@@ -357,9 +369,17 @@ export const VIEWER_JS = `(function () {
     });
   }
 
+  var SERVE_TYPES = [{ id: 'smashed', label: 'Smashé' }, { id: 'float', label: 'Flottant' }];
+  function filterByServeType(shots, serveType) {
+    if (!serveType || serveType === 'all') return shots;
+    return shots.filter(function (s) {
+      return s.kind !== 'serve' || (s.serve_type === 'float' ? 'float' : 'smashed') === serveType;
+    });
+  }
+
   // ---- État --------------------------------------------------------------
   var hasAway = !!D.away;
-  var state = { side: 'home', kind: 'serve', hidden: [], zone: 'all', filterOpen: false };
+  var state = { side: 'home', kind: 'serve', hidden: [], zone: 'all', serveType: 'all', filterOpen: false };
 
   function teamOf(side) { return side === 'away' ? D.away : D.home; }
   function teamName(side) {
@@ -380,7 +400,8 @@ export const VIEWER_JS = `(function () {
   // Le tri par poste de départ ne concerne que les attaques (les services
   // restent affichés) et précède le filtre des issues, comme dans l'application.
   function zoneShots(side, kind) {
-    return filterByZone(sideShots(side, kind), state.zone === 'all' ? [] : [state.zone], side);
+    var byZone = filterByZone(sideShots(side, kind), state.zone === 'all' ? [] : [state.zone], side);
+    return filterByServeType(byZone, state.serveType);
   }
   function shownShots(side, kind) {
     return zoneShots(side, kind).filter(function (s) { return !isHidden(s.result); });
@@ -434,11 +455,15 @@ export const VIEWER_JS = `(function () {
       var color = resultColor(shot.result);
       var d = shotPath(shot);
       var marker = mid + '-' + shot.result;
+      var isFloat = shot.kind === 'serve' && shot.serve_type === 'float';
+      var dashAttr = isFloat ? ' stroke-dasharray="3.2 2.4"' : '';
+      var typeNote = shot.kind === 'serve' ? ' (' + (isFloat ? 'Flottant' : 'Smashé') + ')' : '';
       out.push('<g class="tj-shot" data-shot="' + index + '">');
-      out.push('<title>' + esc(resultLabel(shot.result)) + ' — de (' + shot.start.x + ' ; ' + shot.start.y + ') à (' + shot.end.x + ' ; ' + shot.end.y + ')</title>');
+      out.push('<title>' + esc(resultLabel(shot.result)) + typeNote + ' — de (' + shot.start.x + ' ; ' + shot.start.y + ')' + (shot.via ? ' via (' + shot.via.x + ' ; ' + shot.via.y + ')' : '') + ' à (' + shot.end.x + ' ; ' + shot.end.y + ')</title>');
       out.push('<path class="tj-shot-halo" d="' + d + '" fill="none" stroke="' + SELECT + '" stroke-width="4.6" stroke-linecap="round" opacity="0"></path>');
-      out.push('<path class="tj-shot-line" d="' + d + '" fill="none" stroke="' + color + '" stroke-width="1.5" stroke-linecap="round" marker-end="url(#' + marker + ')" data-color="' + color + '" data-marker="' + marker + '" data-marker-sel="' + mid + '-sel"></path>');
+      out.push('<path class="tj-shot-line" d="' + d + '" fill="none" stroke="' + color + '" stroke-width="1.5" stroke-linecap="round"' + dashAttr + ' marker-end="url(#' + marker + ')" data-color="' + color + '" data-marker="' + marker + '" data-marker-sel="' + mid + '-sel"></path>');
       out.push('<circle class="tj-shot-dot" cx="' + shot.start.x + '" cy="' + shot.start.y + '" r="1.5" fill="' + color + '" fill-opacity="0.8" data-color="' + color + '"></circle>');
+      if (shot.via) out.push('<circle class="tj-shot-dot" cx="' + shot.via.x + '" cy="' + shot.via.y + '" r="1.3" fill="' + color + '" data-color="' + color + '"></circle>');
       out.push('<circle class="tj-shot-dot" cx="' + shot.end.x + '" cy="' + shot.end.y + '" r="1.1" fill="' + color + '" data-color="' + color + '"></circle>');
       out.push('</g>');
     });
@@ -500,6 +525,16 @@ export const VIEWER_JS = `(function () {
     out.push('</div>');
     out.push('<span class="tj-toolbar-team">' + esc(current) + (opp ? ' vs ' + esc(opp) : '') + '</span>');
     out.push('<span class="tj-spacer"></span>');
+    if (state.kind === 'serve') {
+      out.push('<label class="tj-zone-filter" title="Filtrer les services par type (smashé ou flottant)">');
+      out.push('<span class="tj-zone-filter-label">Type de service</span>');
+      out.push('<select data-serve-type="1">');
+      out.push('<option value="all"' + (state.serveType === 'all' ? ' selected' : '') + '>Tous</option>');
+      SERVE_TYPES.forEach(function (st) {
+        out.push('<option value="' + st.id + '"' + (state.serveType === st.id ? ' selected' : '') + '>' + esc(st.label) + '</option>');
+      });
+      out.push('</select></label>');
+    }
     // Tri des attaques par poste de départ : proposé comme dans l'application,
     // uniquement sur l'onglet Attaque.
     if (state.kind === 'attack') {
@@ -725,12 +760,19 @@ export const VIEWER_JS = `(function () {
     }
   });
 
-  // Le tri par poste de départ passe par un <select> : c'est un « change ».
+  // Le tri par poste de départ ou par type de service passe par un <select>.
   app.addEventListener('change', function (e) {
     var zoneSel = e.target && e.target.closest ? e.target.closest('[data-zone]') : null;
-    if (!zoneSel) return;
-    state.zone = zoneSel.value;
-    render();
+    if (zoneSel) {
+      state.zone = zoneSel.value;
+      render();
+      return;
+    }
+    var stSel = e.target && e.target.closest ? e.target.closest('[data-serve-type]') : null;
+    if (stSel) {
+      state.serveType = stSel.value;
+      render();
+    }
   });
 
   zoomEl.addEventListener('click', function (e) {

@@ -1,8 +1,18 @@
 {
-  "version": "3.27.6",
+  "version": "3.27.7",
   "releasedAt": "2026-12-21",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.7",
+      "date": "2026-12-21",
+      "title": "Trajectoires : bloc-out en 3 points, service smashé/flottant et sélection directe",
+      "items": [
+        "Attaque (Trajectoires) : ajout du type de flèche verte Bloc-out en 3 points (attaquant → bloc → trajectoire après le bloc), compté dans les points et conservé dans l’export ZIP",
+        "Services (Trajectoires) : sélection Smashé (trait plein) ou Flottant (pointillés) avant de choisir l’issue, avec filtre par type de service en consultation, rapport cumulé et export ZIP",
+        "Fiches de trajectoires : clic direct sur une seule flèche (sans glisser ni Maj) pour la sélectionner et la supprimer immédiatement"
+      ]
+    },
     {
       "version": "3.27.6",
       "date": "2026-12-21",

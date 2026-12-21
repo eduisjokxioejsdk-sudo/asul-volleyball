@@ -14,11 +14,13 @@ import { motion } from 'framer-motion';
 import TrajectoryCourt from '../components/TrajectoryCourt';
 import TrajectoryFilter from '../components/TrajectoryFilter';
 import TrajectoryZoneFilter from '../components/TrajectoryZoneFilter';
+import TrajectoryServeTypeFilter from '../components/TrajectoryServeTypeFilter';
 import { teamsAPI, trajectoryAPI } from '../services/api';
 import {
   TRAJECTORY_KINDS,
   countByResult,
   filterShots,
+  filterShotsByServeType,
   filterShotsByZone,
   resultsForKind,
   rosterOf,
@@ -46,6 +48,7 @@ export default function TrajectoryTeamReport() {
   const [kind, setKind] = useState('all');
   const [hidden, setHidden] = useState([]); // issues masquées par le filtre
   const [zone, setZone] = useState('all'); // poste de départ des attaques affichées
+  const [serveType, setServeType] = useState('all'); // type de service affiché ('all', 'smashed', 'float')
   // Matchs retirés du rapport cumulé (vide = toutes les fiches de l'équipe).
   const [excludedMatchIds, setExcludedMatchIds] = useState([]);
   const [flash, setFlash] = useState(null);
@@ -113,8 +116,12 @@ export default function TrajectoryTeamReport() {
   // Le tri par poste de départ ne concerne que les attaques : les services
   // restent affichés. L'équipe du rapport occupe toujours la moitié gauche.
   const zoneShots = useMemo(
-    () => filterShotsByZone(kindShots, zone === 'all' ? [] : [zone], 'home'),
-    [kindShots, zone]
+    () =>
+      filterShotsByServeType(
+        filterShotsByZone(kindShots, zone === 'all' ? [] : [zone], 'home'),
+        serveType
+      ),
+    [kindShots, zone, serveType]
   );
   const shownShots = useMemo(() => filterShots(zoneShots, hidden), [zoneShots, hidden]);
   const recap = useMemo(() => countByResult(shownShots), [shownShots]);
@@ -257,6 +264,7 @@ export default function TrajectoryTeamReport() {
                 {teamName} · {includedMatches.length} / {matches.length} match{matches.length > 1 ? 's' : ''} inclus · {allShots.length} flèche{allShots.length > 1 ? 's' : ''}
               </span>
               <div className="tj-toolbar-spacer" />
+              {kind !== 'attack' && <TrajectoryServeTypeFilter value={serveType} onChange={setServeType} />}
               {kind !== 'serve' && (
                 <TrajectoryZoneFilter value={zone} onChange={setZone} />
               )}

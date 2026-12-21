@@ -43,9 +43,10 @@ mountSyncRoutes(router, syncHub.trajectories);
 
 const TEAM_SIDES = ['home', 'away'];
 const SHOT_KINDS = ['serve', 'attack'];
+const SERVE_TYPES = ['smashed', 'float'];
 // À garder aligné avec TRAJECTORY_RESULTS (client/src/utils/trajectory.js) :
-// « contree » = balle contrée par le contre adverse (attaque uniquement).
-const SHOT_RESULTS = ['point', 'feinte_point', 'feinte_continuite', 'continuite', 'faute', 'contree', 'out'];
+// « contree » et « block_out » = attaque uniquement.
+const SHOT_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'faute', 'contree', 'out'];
 
 /** Équipes demandées (avec leurs joueurs), indexées par id dans le club actif. */
 function loadTeamsByIds(ids, clubId, callback) {
@@ -204,8 +205,14 @@ function shotError(shot) {
   if (!TEAM_SIDES.includes(shot.team_side)) return 'Côté d’équipe invalide';
   if (!SHOT_KINDS.includes(shot.kind)) return 'Type de frappe invalide';
   if (!SHOT_RESULTS.includes(shot.result)) return 'Issue invalide';
+  if (shot.serve_type != null && !SERVE_TYPES.includes(shot.serve_type)) return 'Type de service invalide';
   const coords = [shot.start?.x, shot.start?.y, shot.end?.x, shot.end?.y];
   if (coords.some((v) => typeof v !== 'number' || !Number.isFinite(v))) return 'Coordonnées invalides';
+  if (shot.via != null) {
+    if (typeof shot.via.x !== 'number' || !Number.isFinite(shot.via.x) || typeof shot.via.y !== 'number' || !Number.isFinite(shot.via.y)) {
+      return 'Point intermédiaire invalide';
+    }
+  }
   const player = Number(shot.player_number);
   if (!Number.isInteger(player) || player <= 0) return 'Numéro de joueur invalide';
   return null;
@@ -383,8 +390,8 @@ router.post('/:id/shots', authenticateToken, (req, res) => {
 
           const stmt = db.prepare(
             `INSERT INTO trajectory_shots
-              (match_id, team_side, player_number, kind, start_x, start_y, end_x, end_y, result, set_number)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              (match_id, team_side, player_number, kind, start_x, start_y, via_x, via_y, end_x, end_y, result, serve_type, set_number)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           );
 
           shots.forEach((shot) => {
@@ -395,9 +402,12 @@ router.post('/:id/shots', authenticateToken, (req, res) => {
               shot.kind,
               Number(shot.start.x),
               Number(shot.start.y),
+              shot.via ? Number(shot.via.x) : null,
+              shot.via ? Number(shot.via.y) : null,
               Number(shot.end.x),
               Number(shot.end.y),
               shot.result,
+              shot.kind === 'serve' ? (shot.serve_type || 'smashed') : null,
               shot.set_number == null ? null : Number(shot.set_number)
             );
           });

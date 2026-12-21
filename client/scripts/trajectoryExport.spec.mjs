@@ -217,6 +217,39 @@ if (harness) {
   check('Échap efface la sélection', echap.badge.hidden === true);
 }
 
+console.log('\n== Lecteur : bloc-out en 3 points ==');
+const boExportData = buildTrajectoryData(match, [
+  {
+    team_side: 'home',
+    player_number: 4,
+    kind: 'attack',
+    start: { x: 72, y: 20 },
+    via: { x: 95, y: 24 },
+    end: { x: 112, y: 2 },
+    result: 'block_out',
+  },
+]);
+check('export conserve via sur bloc-out', boExportData.shots[0].via?.x === 95 && boExportData.shots[0].via?.y === 24);
+const boViewer = runViewer(boExportData);
+boViewer.appListeners.click({
+  target: { closest: (sel) => (sel === '[data-kind]' ? { getAttribute: () => 'attack' } : null) },
+});
+check('lecteur affiche le tracé en 3 points', boViewer.app.innerHTML.includes('M 72 20 L 95 24 L 112 2'));
+
+console.log('\n== Lecteur : service flottant en pointillés & filtre ==');
+const serveExportData = buildTrajectoryData(match, [
+  { team_side: 'home', player_number: 4, kind: 'serve', start: { x: 2, y: 20 }, end: { x: 150, y: 40 }, result: 'point', serve_type: 'smashed' },
+  { team_side: 'home', player_number: 4, kind: 'serve', start: { x: 2, y: 30 }, end: { x: 140, y: 50 }, result: 'continuite', serve_type: 'float' },
+]);
+check('export conserve serve_type float', serveExportData.shots[1].serve_type === 'float');
+const serveViewer = runViewer(serveExportData);
+check('lecteur affiche le sélecteur de type de service', serveViewer.app.innerHTML.includes('data-serve-type='));
+check('service flottant tracé en pointillés', serveViewer.app.innerHTML.includes('stroke-dasharray="3.2 2.4"'));
+serveViewer.appListeners.change({
+  target: { value: 'smashed', closest: (sel) => (sel === '[data-serve-type]' ? { value: 'smashed' } : null) },
+});
+check('filtre Smashé masque le flottant en pointillés', !serveViewer.app.innerHTML.includes('stroke-dasharray="3.2 2.4"') && serveViewer.app.innerHTML.includes('· 1 flèche'));
+
 console.log('\n== Lecteur : tri par poste de départ ==');
 check('sélecteur de poste dans le lecteur', VIEWER_JS.includes('data-zone='));
 check('postes proposés', VIEWER_JS.includes('4 — avant gauche') && VIEWER_JS.includes('Arrière (5, 6, 1, 7, 8, 9)'));

@@ -17,6 +17,7 @@ import {
   countByResult,
   emptyCounts,
   filterShots,
+  filterShotsByServeType,
   isResultForKind,
   landingResult,
   normalizeRect,
@@ -35,6 +36,7 @@ import {
   shotPath,
   shotToRow,
   shotsFor,
+  shotsReport,
   straightPath,
   svgPointFromEvent,
 } from '../src/utils/trajectory.js';
@@ -51,19 +53,19 @@ function check(label, condition, detail = '') {
 }
 
 console.log('\n== Catalogue des issues ==');
-check('7 issues possibles', TRAJECTORY_RESULTS.length === 7, `${TRAJECTORY_RESULTS.length}`);
+check('8 issues possibles', TRAJECTORY_RESULTS.length === 8, `${TRAJECTORY_RESULTS.length}`);
 check(
-  'les 6 choix de la popup sont ceux demandés',
-  POPUP_RESULTS.join(',') === 'point,feinte_point,feinte_continuite,continuite,faute,contree',
+  'les 7 choix de la popup sont ceux demandés',
+  POPUP_RESULTS.join(',') === 'point,block_out,feinte_point,feinte_continuite,continuite,faute,contree',
   POPUP_RESULTS.join(',')
 );
 check('« dehors » n’est pas proposé dans la popup', !POPUP_RESULTS.includes('out'));
 check('dehors est une issue automatique', TRAJECTORY_RESULTS.find((r) => r.id === 'out')?.auto === true);
 
-console.log('\n== Feintes réservées à l’attaque ==');
+console.log('\n== Feintes et bloc-out réservés à l’attaque ==');
 check(
-  'attaque : les 6 choix demandés (dont la balle contrée)',
-  popupResultsFor('attack').join(',') === 'point,feinte_point,feinte_continuite,continuite,faute,contree',
+  'attaque : les 7 choix demandés (dont bloc-out et balle contrée)',
+  popupResultsFor('attack').join(',') === 'point,block_out,feinte_point,feinte_continuite,continuite,faute,contree',
   popupResultsFor('attack').join(',')
 );
 check('service : 3 choix, sans feinte', popupResultsFor('serve').join(',') === 'point,continuite,faute', popupResultsFor('serve').join(','));
@@ -81,9 +83,12 @@ check('feinte conservée à l’attaque', normalizeResultForKind('feinte_point',
 check('continuité conservée à l’attaque', normalizeResultForKind('continuite', 'attack') === 'continuite');
 check('contrée conservée à l’attaque', normalizeResultForKind('contree', 'attack') === 'contree');
 check('contrée au service → continuité', normalizeResultForKind('contree', 'serve') === 'continuite');
+check('bloc-out conservé à l’attaque', normalizeResultForKind('block_out', 'attack') === 'block_out');
+check('bloc-out au service → point', normalizeResultForKind('block_out', 'serve') === 'point');
 
 console.log('\n== Code couleur ==');
 check('point = vert', resultColor('point') === '#34a853', resultColor('point'));
+check('bloc-out = vert', resultColor('block_out') === '#34a853', resultColor('block_out'));
 check('continuité = bleu', resultColor('continuite') === '#4285f4', resultColor('continuite'));
 check('faute = rouge', resultColor('faute') === '#ea4335', resultColor('faute'));
 check('dehors = rouge', resultColor('out') === '#ea4335', resultColor('out'));
@@ -99,7 +104,7 @@ for (const id of POPUP_RESULTS) {
 console.log('\n== Feintes en arc de cercle, autres en trait droit ==');
 check('feinte point = arc', resultIsArc('feinte_point') === true);
 check('feinte continuité = arc', resultIsArc('feinte_continuite') === true);
-for (const id of ['point', 'continuite', 'faute', 'contree', 'out']) {
+for (const id of ['point', 'block_out', 'continuite', 'faute', 'contree', 'out']) {
   check(`${id} = trait droit`, resultIsArc(id) === false);
 }
 check('la feinte point garde le vert', resultColor('feinte_point') === resultColor('point'));
@@ -250,8 +255,8 @@ check('tout masqué : plus aucune flèche', filterShots(liste, resultsForKind('a
 check('ordre conservé', filterShots(liste, ['faute'])[0].result === 'point');
 check('liste absente acceptée', filterShots(null, ['point']).length === 0);
 check(
-  'issues d’attaque : contrée comprise',
-  resultsForKind('attack').map((r) => r.id).join(',') === 'point,feinte_point,feinte_continuite,continuite,faute,contree,out',
+  'issues d’attaque : bloc-out et contrée compris',
+  resultsForKind('attack').map((r) => r.id).join(',') === 'point,block_out,feinte_point,feinte_continuite,continuite,faute,contree,out',
   resultsForKind('attack').map((r) => r.id).join(',')
 );
 check(
@@ -353,6 +358,92 @@ console.log('\n== Regroupement de flèches sur un même point de départ ==');
   check('suppression de plusieurs flèches sélectionnées', afterMulti.length === 2 && afterMulti[0] === s2 && afterMulti[1] === sOther);
   check('sélection vide : liste renvoyée telle quelle', removeSelectedShots(all, []) === all);
   check('liste absente acceptée à la suppression', removeSelectedShots(null, [s1]).length === 0);
+
+  console.log('\n== Bloc-out en 3 points ==');
+  const boPath = shotPath({ x: 72, y: 20 }, { x: 112, y: 2 }, 'block_out', { x: 95, y: 24 });
+  check('tracé bloc-out en 2 segments (M ... L ... L ...)', boPath.d === 'M 72 20 L 95 24 L 112 2', boPath.d);
+  const boShot = {
+    team_side: 'home',
+    player_number: 4,
+    kind: 'attack',
+    start: { x: 72, y: 20 },
+    via: { x: 95, y: 24 },
+    end: { x: 112, y: 2 },
+    result: 'block_out',
+    set_number: null,
+  };
+  check('sélection touche le 1er segment (attaquant → bloc)', shotHitsRect(boShot, { x: 80, y: 18, w: 6, h: 6 }) === true);
+  check('sélection touche le 2e segment (bloc → sortie)', shotHitsRect(boShot, { x: 100, y: 8, w: 8, h: 8 }) === true);
+  check('sélection hors trajectoire ignorée', shotHitsRect(boShot, { x: 140, y: 70, w: 10, h: 10 }) === false);
+  const boReport = shotsReport([boShot]);
+  check('bloc-out compté comme point dans les stats', boReport.points === 1 && boReport.errors === 0, JSON.stringify(boReport));
+  const boRow = shotToRow(boShot);
+  check('shotToRow conserve via', boRow.via?.x === 95 && boRow.via?.y === 24);
+  const boRestored = shotFromRow({
+    id: 42,
+    team_side: 'home',
+    player_number: 4,
+    kind: 'attack',
+    start_x: 72,
+    start_y: 20,
+    via_x: 95,
+    via_y: 24,
+    end_x: 112,
+    end_y: 2,
+    result: 'block_out',
+    set_number: null,
+  });
+  check('shotFromRow restaure via', boRestored.via?.x === 95 && boRestored.via?.y === 24 && boRestored.result === 'block_out');
+
+  console.log('\n== Type de service (smashé / flottant) ==');
+  const smashedRow = shotToRow({
+    team_side: 'home',
+    player_number: 7,
+    kind: 'serve',
+    start: { x: 2, y: 20 },
+    end: { x: 150, y: 40 },
+    result: 'point',
+    serve_type: 'smashed',
+  });
+  const floatRow = shotToRow({
+    team_side: 'home',
+    player_number: 7,
+    kind: 'serve',
+    start: { x: 2, y: 30 },
+    end: { x: 140, y: 60 },
+    result: 'continuite',
+    serve_type: 'float',
+  });
+  check('shotToRow conserve serve_type smashed', smashedRow.serve_type === 'smashed');
+  check('shotToRow conserve serve_type float', floatRow.serve_type === 'float');
+  const legacyServe = shotFromRow({
+    team_side: 'home',
+    player_number: 7,
+    kind: 'serve',
+    start_x: 2,
+    start_y: 20,
+    end_x: 150,
+    end_y: 40,
+    result: 'point',
+  });
+  const floatServe = shotFromRow({
+    team_side: 'home',
+    player_number: 7,
+    kind: 'serve',
+    start_x: 2,
+    start_y: 30,
+    end_x: 140,
+    end_y: 60,
+    result: 'continuite',
+    serve_type: 'float',
+  });
+  const attackShot = { team_side: 'home', player_number: 4, kind: 'attack', start: { x: 70, y: 20 }, end: { x: 120, y: 40 }, result: 'point' };
+  check('ancien service sans serve_type → smashé par défaut', legacyServe.serve_type === 'smashed');
+  check('service flottant restauré', floatServe.serve_type === 'float');
+  const mix = [legacyServe, floatServe, attackShot];
+  check('filtre Tous : garde tout', filterShotsByServeType(mix, 'all').length === 3);
+  check('filtre Smashé : garde smashé + attaques', filterShotsByServeType(mix, 'smashed').length === 2);
+  check('filtre Flottant : garde flottant + attaques', filterShotsByServeType(mix, 'float').length === 2);
 }
 
 console.log(failures === 0 ? '\nTOUT EST OK\n' : `\n${failures} ÉCHEC(S)\n`);
