@@ -32,6 +32,7 @@ export const TRAJECTORY_RESULTS = [
   { id: 'block_out', label: 'Bloc-out', short: 'Bloc-out', color: '#34a853', arc: false },
   { id: 'feinte_point', label: 'Feinte point', short: 'Feinte pt', color: '#34a853', arc: true },
   { id: 'continuite', label: 'Continuité', short: 'Continuité', color: '#4285f4', arc: false },
+  { id: 'contre_rejoue', label: 'Contre rejoué', short: 'Contre rej.', color: '#4285f4', arc: false },
   { id: 'feinte_continuite', label: 'Feinte continuité', short: 'Feinte cont', color: '#4285f4', arc: true },
   { id: 'faute', label: 'Faute', short: 'Faute', color: '#ea4335', arc: false },
   // Balle contrée (attaque bloquée par le contre adverse) : orange, bien
@@ -43,8 +44,8 @@ export const TRAJECTORY_RESULTS = [
 /** Issue attribuée automatiquement quand la flèche sort du terrain. */
 export const OUT_RESULT = 'out';
 
-/** Choix proposés dans la popup pour une ATTAQUE (les feintes et le bloc-out y ont leur place). */
-export const POPUP_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'faute', 'contree'];
+/** Choix proposés dans la popup pour une ATTAQUE (les feintes, le bloc-out et le contre rejoué y ont leur place). */
+export const POPUP_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'contre_rejoue', 'faute', 'contree'];
 
 /** Choix proposés dans la popup pour un SERVICE : pas de feinte au service. */
 export const SERVE_RESULTS = ['point', 'continuite', 'faute'];
@@ -68,6 +69,7 @@ export function popupResultsFor(kind) {
 export function normalizeResultForKind(result, kind) {
   if (kind !== 'serve') return result;
   if (result === 'block_out') return 'point';
+  if (result === 'contre_rejoue') return 'continuite';
   if (result === 'feinte_point') return 'point';
   if (result === 'feinte_continuite') return 'continuite';
   if (result === 'contree') return 'continuite';
@@ -519,7 +521,7 @@ export function shotsReport(shots) {
   const counts = countByResult(list);
   const total = list.length;
   const points = counts.point + counts.feinte_point + (counts.block_out || 0);
-  const continuity = counts.continuite + counts.feinte_continuite;
+  const continuity = counts.continuite + counts.feinte_continuite + (counts.contre_rejoue || 0);
   const errors = counts.faute + counts.out;
   return {
     total,

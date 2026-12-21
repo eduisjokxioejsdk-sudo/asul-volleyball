@@ -209,10 +209,10 @@ export default function TrajectoryDashboard() {
 
   const chooseResult = (result) => {
     if (!pending) return;
-    if (result === 'block_out') {
-      setBlockOutPending({ ...pending, via: pending.end });
+    if (result === 'block_out' || result === 'contre_rejoue') {
+      setBlockOutPending({ ...pending, via: pending.end, result });
       setPending(null);
-      notify(true, `Bloc-out (n°${pending.player_number}) : cliquez où la balle est partie après le bloc.`);
+      notify(true, `${resultLabel(result)} (n°${pending.player_number}) : cliquez où la balle est partie après le bloc.`);
       return;
     }
     addShot({ ...pending, result });
@@ -492,6 +492,7 @@ export default function TrajectoryDashboard() {
                       }
                       onCompleteBlockOut={(endPoint) => {
                         if (!blockOutPending || !endPoint) return;
+                        const threePointResult = blockOutPending.result || 'block_out';
                         addShot({
                           team_side: blockOutPending.team_side,
                           player_number: blockOutPending.player_number,
@@ -499,10 +500,10 @@ export default function TrajectoryDashboard() {
                           start: blockOutPending.start,
                           via: blockOutPending.via,
                           end: endPoint,
-                          result: 'block_out',
+                          result: threePointResult,
                           set_number: blockOutPending.set_number ?? null,
                         });
-                        notify(true, `Bloc-out — n°${blockOutPending.player_number} (${kindLabel}).`);
+                        notify(true, `${resultLabel(threePointResult)} — n°${blockOutPending.player_number} (${kindLabel}).`);
                         setBlockOutPending(null);
                       }}
                       onCancelBlockOut={() => setBlockOutPending(null)}

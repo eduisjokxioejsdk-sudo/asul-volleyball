@@ -1,8 +1,16 @@
 {
-  "version": "3.27.7",
+  "version": "3.27.8",
   "releasedAt": "2026-12-21",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.8",
+      "date": "2026-12-21",
+      "title": "Trajectoires : ajout de Contre rejoué en 3 points",
+      "items": [
+        "Attaque (Trajectoires) : ajout du type de flèche bleue Contre rejoué en 3 points (attaquant → bloc → trajectoire après le bloc), compté dans les continuités et conservé dans l’export ZIP"
+      ]
+    },
     {
       "version": "3.27.7",
       "date": "2026-12-21",

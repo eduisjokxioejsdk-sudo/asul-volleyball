@@ -45,8 +45,8 @@ const TEAM_SIDES = ['home', 'away'];
 const SHOT_KINDS = ['serve', 'attack'];
 const SERVE_TYPES = ['smashed', 'float'];
 // À garder aligné avec TRAJECTORY_RESULTS (client/src/utils/trajectory.js) :
-// « contree » et « block_out » = attaque uniquement.
-const SHOT_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'faute', 'contree', 'out'];
+// « contree », « block_out » et « contre_rejoue » = attaque uniquement.
+const SHOT_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'contre_rejoue', 'faute', 'contree', 'out'];
 
 /** Équipes demandées (avec leurs joueurs), indexées par id dans le club actif. */
 function loadTeamsByIds(ids, clubId, callback) {

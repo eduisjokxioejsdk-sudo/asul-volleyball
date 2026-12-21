@@ -107,7 +107,7 @@ check(
   resultsForKind('all').map((r) => r.id).join(',') === resultsForKind('attack').map((r) => r.id).join(',')
 );
 check('la contrée est comprise', resultsForKind('all').some((r) => r.id === 'contree'));
-check('8 issues au catalogue', TRAJECTORY_RESULTS.length === 8);
+check('9 issues au catalogue', TRAJECTORY_RESULTS.length === 9);
 
 console.log('\n== Tri des attaques par poste de départ ==');
 check(

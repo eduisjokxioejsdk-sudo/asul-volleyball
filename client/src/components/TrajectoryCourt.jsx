@@ -421,38 +421,42 @@ function CourtSvg({
         </g>
       )}
 
-      {/* 3e point du bloc-out : segment attaquant → bloc posé, aperçu vert jusqu'au curseur */}
-      {blockOutPending && (
-        <g pointerEvents="none">
-          <path
-            d={shotPath(blockOutPending.start, blockOutPending.via, 'block_out').d}
-            fill="none"
-            stroke={resultColor('block_out')}
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-          <circle cx={blockOutPending.start.x} cy={blockOutPending.start.y} r="1.6" fill={resultColor('block_out')} />
-          <circle
-            cx={blockOutPending.via.x}
-            cy={blockOutPending.via.y}
-            r="2.1"
-            fill={resultColor('block_out')}
-            stroke="#151311"
-            strokeWidth="0.45"
-          />
-          {hover && (
+      {/* 3e point (bloc-out ou contre rejoué) : segment attaquant → bloc posé, aperçu jusqu'au curseur */}
+      {blockOutPending && (() => {
+        const pendingResult = blockOutPending.result || 'block_out';
+        const pendingColor = resultColor(pendingResult);
+        return (
+          <g pointerEvents="none">
             <path
-              d={shotPath(blockOutPending.via, hover, 'block_out').d}
+              d={shotPath(blockOutPending.start, blockOutPending.via, pendingResult).d}
               fill="none"
-              stroke={resultColor('block_out')}
-              strokeWidth="1.4"
-              strokeDasharray="4 3"
-              markerEnd={`url(#${markerId}-block_out)`}
-              opacity="0.95"
+              stroke={pendingColor}
+              strokeWidth="1.6"
+              strokeLinecap="round"
             />
-          )}
-        </g>
-      )}
+            <circle cx={blockOutPending.start.x} cy={blockOutPending.start.y} r="1.6" fill={pendingColor} />
+            <circle
+              cx={blockOutPending.via.x}
+              cy={blockOutPending.via.y}
+              r="2.1"
+              fill={pendingColor}
+              stroke="#151311"
+              strokeWidth="0.45"
+            />
+            {hover && (
+              <path
+                d={shotPath(blockOutPending.via, hover, pendingResult).d}
+                fill="none"
+                stroke={pendingColor}
+                strokeWidth="1.4"
+                strokeDasharray="4 3"
+                markerEnd={`url(#${markerId}-${pendingResult})`}
+                opacity="0.95"
+              />
+            )}
+          </g>
+        );
+      })()}
     </svg>
   );
 }
@@ -761,8 +765,8 @@ export default function TrajectoryCourt({
     <div className="tj-card-stats">
       {blockOutPending && (
         <>
-          <span className="tj-regroup-prompt" style={{ color: '#34a853' }}>
-            Bloc-out : cliquez où la balle est partie après le bloc
+          <span className="tj-regroup-prompt" style={{ color: resultColor(blockOutPending.result || 'block_out') }}>
+            {resultLabel(blockOutPending.result || 'block_out')} : cliquez où la balle est partie après le bloc
           </span>
           {typeof onCancelBlockOut === 'function' && (
             <button

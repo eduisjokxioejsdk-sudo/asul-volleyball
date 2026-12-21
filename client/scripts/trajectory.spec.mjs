@@ -53,19 +53,19 @@ function check(label, condition, detail = '') {
 }
 
 console.log('\n== Catalogue des issues ==');
-check('8 issues possibles', TRAJECTORY_RESULTS.length === 8, `${TRAJECTORY_RESULTS.length}`);
+check('9 issues possibles', TRAJECTORY_RESULTS.length === 9, `${TRAJECTORY_RESULTS.length}`);
 check(
-  'les 7 choix de la popup sont ceux demandés',
-  POPUP_RESULTS.join(',') === 'point,block_out,feinte_point,feinte_continuite,continuite,faute,contree',
+  'les 8 choix de la popup sont ceux demandés',
+  POPUP_RESULTS.join(',') === 'point,block_out,feinte_point,feinte_continuite,continuite,contre_rejoue,faute,contree',
   POPUP_RESULTS.join(',')
 );
 check('« dehors » n’est pas proposé dans la popup', !POPUP_RESULTS.includes('out'));
 check('dehors est une issue automatique', TRAJECTORY_RESULTS.find((r) => r.id === 'out')?.auto === true);
 
-console.log('\n== Feintes et bloc-out réservés à l’attaque ==');
+console.log('\n== Feintes, bloc-out et contre rejoué réservés à l’attaque ==');
 check(
-  'attaque : les 7 choix demandés (dont bloc-out et balle contrée)',
-  popupResultsFor('attack').join(',') === 'point,block_out,feinte_point,feinte_continuite,continuite,faute,contree',
+  'attaque : les 8 choix demandés (dont bloc-out, contre rejoué et balle contrée)',
+  popupResultsFor('attack').join(',') === 'point,block_out,feinte_point,feinte_continuite,continuite,contre_rejoue,faute,contree',
   popupResultsFor('attack').join(',')
 );
 check('service : 3 choix, sans feinte', popupResultsFor('serve').join(',') === 'point,continuite,faute', popupResultsFor('serve').join(','));
@@ -85,10 +85,13 @@ check('contrée conservée à l’attaque', normalizeResultForKind('contree', 'a
 check('contrée au service → continuité', normalizeResultForKind('contree', 'serve') === 'continuite');
 check('bloc-out conservé à l’attaque', normalizeResultForKind('block_out', 'attack') === 'block_out');
 check('bloc-out au service → point', normalizeResultForKind('block_out', 'serve') === 'point');
+check('contre rejoué conservé à l’attaque', normalizeResultForKind('contre_rejoue', 'attack') === 'contre_rejoue');
+check('contre rejoué au service → continuité', normalizeResultForKind('contre_rejoue', 'serve') === 'continuite');
 
 console.log('\n== Code couleur ==');
 check('point = vert', resultColor('point') === '#34a853', resultColor('point'));
 check('bloc-out = vert', resultColor('block_out') === '#34a853', resultColor('block_out'));
+check('contre rejoué = bleu', resultColor('contre_rejoue') === '#4285f4', resultColor('contre_rejoue'));
 check('continuité = bleu', resultColor('continuite') === '#4285f4', resultColor('continuite'));
 check('faute = rouge', resultColor('faute') === '#ea4335', resultColor('faute'));
 check('dehors = rouge', resultColor('out') === '#ea4335', resultColor('out'));
@@ -104,7 +107,7 @@ for (const id of POPUP_RESULTS) {
 console.log('\n== Feintes en arc de cercle, autres en trait droit ==');
 check('feinte point = arc', resultIsArc('feinte_point') === true);
 check('feinte continuité = arc', resultIsArc('feinte_continuite') === true);
-for (const id of ['point', 'block_out', 'continuite', 'faute', 'contree', 'out']) {
+for (const id of ['point', 'block_out', 'continuite', 'contre_rejoue', 'faute', 'contree', 'out']) {
   check(`${id} = trait droit`, resultIsArc(id) === false);
 }
 check('la feinte point garde le vert', resultColor('feinte_point') === resultColor('point'));
@@ -255,8 +258,8 @@ check('tout masqué : plus aucune flèche', filterShots(liste, resultsForKind('a
 check('ordre conservé', filterShots(liste, ['faute'])[0].result === 'point');
 check('liste absente acceptée', filterShots(null, ['point']).length === 0);
 check(
-  'issues d’attaque : bloc-out et contrée compris',
-  resultsForKind('attack').map((r) => r.id).join(',') === 'point,block_out,feinte_point,feinte_continuite,continuite,faute,contree,out',
+  'issues d’attaque : bloc-out, contre rejoué et contrée compris',
+  resultsForKind('attack').map((r) => r.id).join(',') === 'point,block_out,feinte_point,feinte_continuite,continuite,contre_rejoue,faute,contree,out',
   resultsForKind('attack').map((r) => r.id).join(',')
 );
 check(
@@ -377,6 +380,9 @@ console.log('\n== Regroupement de flèches sur un même point de départ ==');
   check('sélection hors trajectoire ignorée', shotHitsRect(boShot, { x: 140, y: 70, w: 10, h: 10 }) === false);
   const boReport = shotsReport([boShot]);
   check('bloc-out compté comme point dans les stats', boReport.points === 1 && boReport.errors === 0, JSON.stringify(boReport));
+  const crShot = { ...boShot, result: 'contre_rejoue', end: { x: 80, y: 30 } };
+  const crReport = shotsReport([crShot]);
+  check('contre rejoué compté comme continuité dans les stats', crReport.continuity === 1 && crReport.points === 0, JSON.stringify(crReport));
   const boRow = shotToRow(boShot);
   check('shotToRow conserve via', boRow.via?.x === 95 && boRow.via?.y === 24);
   const boRestored = shotFromRow({

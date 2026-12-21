@@ -216,13 +216,14 @@ export const VIEWER_JS = `(function () {
     block_out: { label: 'Bloc-out', short: 'Bloc-out', color: '#34a853', arc: false },
     feinte_point: { label: 'Feinte point', short: 'Feinte pt', color: '#34a853', arc: true },
     continuite: { label: 'Continuité', short: 'Continuité', color: '#4285f4', arc: false },
+    contre_rejoue: { label: 'Contre rejoué', short: 'Contre rej.', color: '#4285f4', arc: false },
     feinte_continuite: { label: 'Feinte continuité', short: 'Feinte cont', color: '#4285f4', arc: true },
     faute: { label: 'Faute', short: 'Faute', color: '#ea4335', arc: false },
     contree: { label: 'Contrée', short: 'Contrée', color: '#ff8f00', arc: false },
     out: { label: 'Dehors', short: 'Dehors', color: '#ea4335', arc: false }
   };
   var SERVE_RESULTS = ['point', 'continuite', 'faute', 'out'];
-  var ATTACK_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'faute', 'contree', 'out'];
+  var ATTACK_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'contre_rejoue', 'faute', 'contree', 'out'];
   var ROLE_COLORS = { setter: '#4c9be8', opposite: '#e8a33d', outside: '#5fbf87', middle: '#b06fd6', libero: '#e8734c', universal: '#8b8b8b' };
   var ROLE_SHORT = { setter: 'PAS', opposite: 'POI', outside: 'RÉC', middle: 'CEN', libero: 'LIB', universal: 'POL' };
 
