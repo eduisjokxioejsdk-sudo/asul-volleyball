@@ -2096,7 +2096,7 @@ function DataVolleyDashboard({ user, onLogout }) {
   useEffect(() => {
     const onKey = (e) => {
       const tag = (e.target && e.target.tagName) || '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       // Alt seul n'est plus bloqué : les macros clavier utilisent Alt+1…0.
       // Les combinaisons Ctrl+Alt sont réservées au système et ignorées ici.
       if (e.ctrlKey && e.altKey) return;
@@ -2131,9 +2131,15 @@ function DataVolleyDashboard({ user, onLogout }) {
       if (matchesShortcut(e, shortcuts.speedDown)) { e.preventDefault(); videoAction('speedDown'); return; }
       if (matchesShortcut(e, shortcuts.speedUp)) { e.preventDefault(); videoAction('speedUp'); return; }
 
-      // En Consultation : Espace et flèches pour relire les points.
+      // Barre espace : lecture / pause de la vidéo dans tout le mode Stats.
+      if ((e.key === ' ' || e.code === 'Space') && !e.ctrlKey && !e.metaKey && !e.altKey && !showCommand && !showSync) {
+        e.preventDefault();
+        togglePlayback();
+        return;
+      }
+
+      // En Consultation : flèches pour relire les points.
       if (mode === 'consultation') {
-        if (e.key === ' ') { e.preventDefault(); togglePlayback(); return; }
         if (e.key === 'ArrowRight') { e.preventDefault(); goToPoint(1); return; }
         if (e.key === 'ArrowLeft') { e.preventDefault(); goToPoint(-1); return; }
         return;
@@ -3379,6 +3385,7 @@ function DataVolleyDashboard({ user, onLogout }) {
                     }}
                     onClear={() => { bufferRef.current = ''; setBuffer(''); }}
                     onCommit={commitBuffer}
+                    onTogglePlayback={togglePlayback}
                     disabled={matchFinished}
                     warnings={matchState.warnings?.length > 0 ? (
                       <p className="dv-hint" style={{ marginTop: 8, color: 'var(--danger, #e05252)' }}>

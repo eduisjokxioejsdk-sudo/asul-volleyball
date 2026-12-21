@@ -1,17 +1,22 @@
 // ============================================================================
 // Terrain de trajectoire : un terrain complet aux proportions réelles
-// (18 m × 9 m, filet au centre) sur lequel on trace les flèches d'un joueur.
+// (18 m × 9 m, filet au centre) sur lequel on trace et regroupe les flèches
+// d'un joueur.
 //
 //   1er clic = point de départ · 2e clic = point d'arrivée.
 //   • arrivée hors des lignes  → flèche rouge immédiate (issue « out ») ;
 //   • arrivée dans le terrain  → le parent ouvre la popup des issues
 //     (onComplete reçoit alors result = null).
 //
-// Mode consultation (`readOnly`) : le terrain ne prend aucun tracé et la flèche
-// n'est plus annulable ; un glissement désigne en revanche une zone, dont les
-// flèches passent en violet et sont comptées. L'agrandissement reste possible.
-//
-// Le nom du joueur est affiché au-dessus du terrain, dans l'en-tête de la carte.
+// Sélection & regroupement :
+//   • un glissement sur le terrain désigne une zone : les flèches traversées
+//     passent en violet « flashy » et sont comptées (en consultation on peut
+//     aussi cliquer directement sur une flèche ; en marquage avec Maj+clic ou
+//     dès qu'une sélection est active) ;
+//   • quand des flèches sont sélectionnées et que `onRegroup` est fourni, le
+//     bouton « Regrouper » apparaît : cliquer dessus puis cliquer sur le
+//     terrain réunit leurs points de départ sur l'emplacement choisi tout en
+//     conservant leurs points d'arrivée.
 // ============================================================================
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -34,10 +39,11 @@ import {
   shotPath,
   svgPointFromEvent,
 } from '../utils/trajectory.js';
-import { Crosshair, Maximize2, Minimize2, Undo2, X } from './icons';
+import { Crosshair, Maximize2, Minimize2, Target, Trash, Undo2, X } from './icons';
 
 const ZONE_KEYS = Object.keys(ZONE_CELLS);
 const SIDES = ['left', 'right'];
+const DRAG_THRESHOLD = 1.5;
 
 /** Titre écrit sur le terrain selon le type de frappe affiché. */
 const KIND_TITLES = {
@@ -54,61 +60,78 @@ function CourtSvg({
   shots,
   start,
   hover,
-  onPick,
+  regrouping,
+  regroupHover,
+  onCourtClick,
   onMove,
   selection,
   selectedIndexes,
   dragging,
+  canSelectShots,
+  canClickShots,
   onSelectStart,
   onSelectMove,
   onSelectEnd,
   className,
 }) {
+  const capturedRef = useRef(false);
   const pointOf = (event) => svgPointFromEvent(event.currentTarget, event);
-  // Consultation : le terrain sert alors à désigner une zone de flèches.
-  const selectable = typeof onSelectStart === 'function';
+  const selectable = Boolean(canSelectShots && typeof onSelectStart === 'function');
   const selected = useMemo(() => new Set(selectedIndexes || []), [selectedIndexes]);
   const hasSelection = selected.size > 0;
 
   const handleClick = (event) => {
-    if (!onPick) return; // consultation : terrain non cliquable
+    if (!onCourtClick) return;
     const point = pointOf(event);
-    if (point) onPick(point);
+    if (!point) return;
+    const shotEl = event.target?.closest?.('[data-shot-index]');
+    const rawIdx = shotEl ? Number(shotEl.getAttribute('data-shot-index')) : -1;
+    const hitIdx = Number.isInteger(rawIdx) && rawIdx >= 0 ? rawIdx : null;
+    onCourtClick(point, hitIdx, event);
   };
 
   const handlePointerDown = (event) => {
     if (!selectable) return;
+    if (event.button != null && event.button !== 0) return;
     const point = pointOf(event);
     if (!point) return;
-    // La capture garde le glissement vivant même si le curseur sort du terrain.
-    if (typeof event.currentTarget.setPointerCapture === 'function') {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
-    onSelectStart(point);
+    capturedRef.current = false;
+    onSelectStart(point, Boolean(event.shiftKey));
   };
 
   const handleMove = (event) => {
-    const point = selectable || start ? pointOf(event) : null;
-    // Glissement de sélection en cours (consultation).
-    if (selectable && dragging) {
-      if (point) onSelectMove(point);
-      return;
+    const needPoint = selectable || Boolean(start) || Boolean(regrouping);
+    const point = needPoint ? pointOf(event) : null;
+    if (!point) return;
+
+    if (selectable && onSelectMove) {
+      const startedDrag = onSelectMove(point);
+      if (startedDrag && !capturedRef.current && typeof event.currentTarget.setPointerCapture === 'function') {
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          capturedRef.current = true;
+        } catch {
+          // capture optionnelle
+        }
+      }
+      if (startedDrag || dragging) return;
     }
-    // Aucun aperçu à tracer tant que le point de départ n'est pas posé :
-    // on évite ainsi de redessiner les terrains au simple survol.
-    if (!onMove || !start || !point) return;
-    onMove(point);
+
+    if (onMove && (start || regrouping)) {
+      onMove(point);
+    }
   };
 
   const handlePointerUp = (event) => {
-    if (!selectable || !dragging) return;
-    if (typeof event.currentTarget.releasePointerCapture === 'function' && event.pointerId != null) {
+    if (!selectable || !onSelectEnd) return;
+    if (capturedRef.current && typeof event.currentTarget.releasePointerCapture === 'function' && event.pointerId != null) {
       try {
         event.currentTarget.releasePointerCapture(event.pointerId);
-      } catch (err) {
-        // capture déjà relâchée : sans conséquence
+      } catch {
+        // capture déjà relâchée
       }
     }
+    capturedRef.current = false;
     onSelectEnd(pointOf(event));
   };
 
@@ -118,7 +141,7 @@ function CourtSvg({
   return (
     <svg
       viewBox={TRAJECTORY_VIEWBOX_STR}
-      className={`tj-court-svg tj-kind-${kind}${selectable ? ' selectable' : ''} ${className || ''}`}
+      className={`tj-court-svg tj-kind-${kind}${selectable ? ' selectable' : ''}${regrouping ? ' regrouping' : ''} ${className || ''}`}
       preserveAspectRatio="xMidYMid meet"
       onClick={handleClick}
       onPointerDown={handlePointerDown}
@@ -144,7 +167,7 @@ function CourtSvg({
           </marker>
         ))}
 
-        {/* Pointe violette des flèches désignées par une zone (consultation). */}
+        {/* Pointe violette des flèches sélectionnées. */}
         <marker
           id={`${markerId}-selection`}
           viewBox="0 0 8 8"
@@ -267,7 +290,7 @@ function CourtSvg({
       </text>
 
       {/* Flèches déjà marquées : trait droit, ou arc de cercle pour les feintes.
-          Celles que la zone désigne passent en violet « flashy » (les autres
+          Celles qui sont sélectionnées passent en violet « flashy » (les autres
           s'effacent pour bien les distinguer). */}
       {shots.map((shot, index) => {
         const color = resultColor(shot.result);
@@ -277,10 +300,21 @@ function CourtSvg({
         return (
           <g
             key={shot.id ?? `${shot.result}-${index}`}
-            className={isSelected ? 'tj-shot selected' : 'tj-shot'}
+            data-shot-index={index}
+            className={`${isSelected ? 'tj-shot selected' : 'tj-shot'}${canClickShots ? ' clickable' : ''}`}
             opacity={hasSelection && !isSelected ? 0.22 : 1}
           >
             <title>{`${resultLabel(shot.result)} — de (${shot.start.x} ; ${shot.start.y}) à (${shot.end.x} ; ${shot.end.y})`}</title>
+            {canSelectShots && (
+              <path
+                className="tj-shot-hit"
+                d={path.d}
+                fill="none"
+                stroke="transparent"
+                strokeWidth="7"
+                strokeLinecap="round"
+              />
+            )}
             {isSelected && (
               <path
                 d={path.d}
@@ -288,7 +322,7 @@ function CourtSvg({
                 stroke={SELECTION_COLOR}
                 strokeWidth="4.6"
                 strokeLinecap="round"
-                opacity="0.4"
+                opacity={regrouping && regroupHover ? 0.18 : 0.4}
               />
             )}
             <path
@@ -297,16 +331,63 @@ function CourtSvg({
               stroke={strokeColor}
               strokeWidth={isSelected ? 2.4 : 1.5}
               strokeLinecap="round"
+              opacity={isSelected && regrouping && regroupHover ? 0.35 : 1}
               markerEnd={isSelected ? `url(#${markerId}-selection)` : `url(#${markerId}-${shot.result})`}
             />
-            <circle cx={shot.start.x} cy={shot.start.y} r={isSelected ? 1.9 : 1.5} fill={strokeColor} fillOpacity="0.8" />
+            <circle
+              cx={shot.start.x}
+              cy={shot.start.y}
+              r={isSelected ? 1.9 : 1.5}
+              fill={strokeColor}
+              fillOpacity={isSelected && regrouping && regroupHover ? 0.35 : 0.8}
+            />
             <circle cx={shot.end.x} cy={shot.end.y} r={isSelected ? 1.5 : 1.1} fill={strokeColor} />
           </g>
         );
       })}
 
+      {/* Aperçu en direct du regroupement : éventail depuis le curseur vers chaque point d'arrivée conservé */}
+      {regrouping && regroupHover && hasSelection && (
+        <g className="tj-regroup-preview" pointerEvents="none">
+          {selectedIndexes.map((idx) => {
+            const shot = shots[idx];
+            if (!shot) return null;
+            const previewPath = shotPath(regroupHover, shot.end, shot.result);
+            return (
+              <path
+                key={`rg-${idx}`}
+                d={previewPath.d}
+                fill="none"
+                stroke={resultColor(shot.result)}
+                strokeWidth="1.8"
+                strokeDasharray="3.5 2.2"
+                strokeLinecap="round"
+                markerEnd={`url(#${markerId}-${shot.result})`}
+                opacity="0.92"
+              />
+            );
+          })}
+          <circle
+            cx={regroupHover.x}
+            cy={regroupHover.y}
+            r="3.6"
+            fill="none"
+            stroke={SELECTION_COLOR}
+            strokeWidth="0.9"
+          />
+          <circle
+            cx={regroupHover.x}
+            cy={regroupHover.y}
+            r="1.9"
+            fill="var(--accent)"
+            stroke="#151311"
+            strokeWidth="0.45"
+          />
+        </g>
+      )}
+
       {/* Zone de sélection en cours (ou dernière zone désignée) */}
-      {selection && (selection.w > 0 || selection.h > 0) && (
+      {!regrouping && selection && (selection.w > 0 || selection.h > 0) && (
         <rect
           className="tj-sel-rect"
           x={selection.x}
@@ -342,88 +423,182 @@ function CourtSvg({
  * @param {Object} props
  * @param {{number:number,name:string,role:string}} props.player
  * @param {Array} props.shots - flèches du joueur pour le type de frappe courant
- * @param {'serve'|'attack'} props.kind
+ * @param {'serve'|'attack'|'all'} props.kind
  * @param {{left:string,right:string}} props.teams - noms des deux camps
- * @param {(start:Object, end:Object, result:string|null) => void} props.onComplete
+ * @param {(start:Object, end:Object, result:string|null) => void} [props.onComplete]
  * @param {Function} [props.onRemoveLast]
- * @param {boolean} [props.readOnly] - consultation : aucun tracé possible
+ * @param {(targetShots:Array, newStart:{x:number,y:number}) => void} [props.onRegroup]
+ * @param {(targetShots:Array) => void} [props.onDeleteShots]
+ * @param {boolean} [props.readOnly] - consultation : aucun nouveau tracé possible
  */
-export default function TrajectoryCourt({ player, shots = [], kind, teams, onComplete, onRemoveLast, readOnly = false }) {
+export default function TrajectoryCourt({
+  player,
+  shots = [],
+  kind,
+  teams,
+  onComplete,
+  onRemoveLast,
+  onRegroup,
+  onDeleteShots,
+  readOnly = false,
+}) {
   const uid = String(useId() || 'tj').replace(/[^a-zA-Z0-9]/g, '');
   const markerId = `tjm-${uid}`;
   const [start, setStart] = useState(null);
   const [hover, setHover] = useState(null);
   const [expanded, setExpanded] = useState(false);
-  // Zone désignée au glissement (consultation) : les flèches qu'elle traverse
-  // passent en violet et sont comptées.
+  // Zone désignée au glissement et indices sélectionnés sur ce terrain.
   const [selection, setSelection] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
   const [dragging, setDragging] = useState(false);
-  const dragFrom = useRef(null);
+  // Mode regroupement : activé au clic sur « Regrouper », attend un clic sur le terrain.
+  const [regrouping, setRegrouping] = useState(false);
+  const [regroupHover, setRegroupHover] = useState(null);
 
-  // Changer d'onglet (services ↔ attaque) ou de joueur abandonne le tracé.
-  useEffect(() => {
+  const dragStateRef = useRef(null);
+  const suppressNextClickRef = useRef(false);
+
+  const canRegroup = typeof onRegroup === 'function';
+  const canDelete = typeof onDeleteShots === 'function';
+
+  // Garde uniquement les indices valides si la liste des flèches change.
+  const selectedIndexes = useMemo(
+    () => selectedIds.filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < shots.length),
+    [selectedIds, shots.length]
+  );
+
+  const clearSelection = useCallback(() => {
+    setSelection(null);
+    setSelectedIds([]);
+    setDragging(false);
+    setRegrouping(false);
+    setRegroupHover(null);
+    dragStateRef.current = null;
+  }, []);
+
+  const cancelRegroup = useCallback(() => {
+    setRegrouping(false);
+    setRegroupHover(null);
+  }, []);
+
+  const startRegroup = useCallback(() => {
+    if (!canRegroup || selectedIndexes.length === 0) return;
     setStart(null);
     setHover(null);
     setSelection(null);
-    setDragging(false);
-    dragFrom.current = null;
-  }, [kind, player?.number]);
+    setRegroupHover(null);
+    setRegrouping(true);
+  }, [canRegroup, selectedIndexes.length]);
 
-  // Échap annule le tracé en cours.
+  const deleteSelected = useCallback(() => {
+    if (!canDelete || selectedIndexes.length === 0) return;
+    const targets = selectedIndexes.map((idx) => shots[idx]).filter(Boolean);
+    clearSelection();
+    if (targets.length > 0) {
+      onDeleteShots(targets);
+    }
+  }, [canDelete, selectedIndexes, shots, clearSelection, onDeleteShots]);
+
+  // Changer d'onglet (services ↔ attaque) ou de joueur réinitialise le tracé et la sélection.
   useEffect(() => {
-    if (!start) return undefined;
+    setStart(null);
+    setHover(null);
+    clearSelection();
+  }, [kind, player?.number, clearSelection]);
+
+  // Si toutes les flèches sélectionnées disparaissent (filtre / annulation), on sort du mode regroupement.
+  useEffect(() => {
+    if (regrouping && selectedIndexes.length === 0) {
+      setRegrouping(false);
+      setRegroupHover(null);
+    }
+  }, [regrouping, selectedIndexes.length]);
+
+  // Échap annule d'abord le tracé en cours, puis le choix du point de regroupement, puis la sélection.
+  // Suppr / Retour arrière supprime les flèches sélectionnées (hors champ de saisie).
+  useEffect(() => {
+    if (!start && !regrouping && selectedIndexes.length === 0 && !selection) return undefined;
     const onKey = (event) => {
       if (event.key === 'Escape') {
-        setStart(null);
-        setHover(null);
+        if (start) {
+          setStart(null);
+          setHover(null);
+          return;
+        }
+        if (regrouping) {
+          cancelRegroup();
+          return;
+        }
+        clearSelection();
+        return;
+      }
+      if (
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        canDelete &&
+        !start &&
+        !regrouping &&
+        selectedIndexes.length > 0
+      ) {
+        const tag = event.target?.tagName;
+        const inField =
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          Boolean(event.target?.isContentEditable);
+        if (!inField) {
+          event.preventDefault();
+          deleteSelected();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [start]);
+  }, [start, regrouping, selectedIndexes.length, selection, canDelete, cancelRegroup, clearSelection, deleteSelected]);
 
-  const clearSelection = useCallback(() => {
-    setSelection(null);
-    setDragging(false);
-    dragFrom.current = null;
-  }, []);
-
-  // Échap efface aussi la zone désignée (consultation).
-  useEffect(() => {
-    if (!selection) return undefined;
-    const onKey = (event) => {
-      if (event.key === 'Escape') clearSelection();
+  const startSelection = (point, shiftKey = false) => {
+    dragStateRef.current = {
+      from: point,
+      baseIds: shiftKey ? selectedIndexes : [],
+      active: false,
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selection, clearSelection]);
-
-  const startSelection = (point) => {
-    dragFrom.current = point;
-    setDragging(true);
-    setSelection({ x: point.x, y: point.y, w: 0, h: 0 });
   };
 
   const moveSelection = (point) => {
-    if (!dragFrom.current) return;
-    setSelection(normalizeRect(dragFrom.current, point));
+    const st = dragStateRef.current;
+    if (!st || !point) return false;
+    const rect = normalizeRect(st.from, point);
+    if (!st.active) {
+      if (rect.w < DRAG_THRESHOLD && rect.h < DRAG_THRESHOLD) return false;
+      st.active = true;
+      setDragging(true);
+    }
+    setSelection(rect);
+    const hits = selectedShotIndexes(shots, rect);
+    const merged = st.baseIds.length > 0 ? [...new Set([...st.baseIds, ...hits])] : hits;
+    setSelectedIds(merged);
+    return true;
   };
 
   const endSelection = (point) => {
-    const from = dragFrom.current;
-    dragFrom.current = null;
-    setDragging(false);
-    if (!from || !point) {
-      setSelection(null);
+    const st = dragStateRef.current;
+    dragStateRef.current = null;
+    if (!st) return;
+    if (!st.active) {
+      setDragging(false);
       return;
     }
-    const rect = normalizeRect(from, point);
-    // Un simple clic (sans glissement) efface la zone au lieu d'en créer une.
-    setSelection(rect.w < 1 && rect.h < 1 ? null : rect);
+    setDragging(false);
+    suppressNextClickRef.current = true;
+    if (!point) return;
+    const rect = normalizeRect(st.from, point);
+    const hits = selectedShotIndexes(shots, rect);
+    const merged = st.baseIds.length > 0 ? [...new Set([...st.baseIds, ...hits])] : hits;
+    setSelectedIds(merged);
+    setSelection(merged.length > 0 ? rect : null);
   };
 
   const handlePick = (point) => {
-    if (readOnly) return; // consultation : le terrain ne prend aucun tracé
+    if (readOnly || typeof onComplete !== 'function') return;
     if (!start) {
       setStart(point);
       setHover(null);
@@ -436,28 +611,177 @@ export default function TrajectoryCourt({ player, shots = [], kind, teams, onCom
     onComplete(from, point, result);
   };
 
-  const selectedIndexes = useMemo(() => selectedShotIndexes(shots, selection), [shots, selection]);
-  // Compteurs du bas : ceux de la zone désignée quand une sélection existe,
+  const handleCourtMove = (point) => {
+    if (regrouping) {
+      setRegroupHover(point);
+      return;
+    }
+    if (!readOnly && start) {
+      setHover(point);
+    }
+  };
+
+  const toggleShotIndex = (hitIdx) => {
+    setSelection(null);
+    setSelectedIds((prev) =>
+      prev.includes(hitIdx) ? prev.filter((idx) => idx !== hitIdx) : [...prev, hitIdx]
+    );
+  };
+
+  const handleCourtClick = (point, hitIdx, event) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+
+    // 1. Validation du point de départ commun après clic sur « Regrouper ».
+    if (regrouping) {
+      const targets = selectedIndexes.map((idx) => shots[idx]).filter(Boolean);
+      clearSelection();
+      if (targets.length > 0 && typeof onRegroup === 'function') {
+        onRegroup(targets, point);
+      }
+      return;
+    }
+
+    // 2. Mode consultation : clic sur une flèche = bascule sa sélection, clic à vide = efface.
+    if (readOnly) {
+      if (hitIdx !== null) {
+        toggleShotIndex(hitIdx);
+      } else if (selectedIndexes.length > 0 || selection) {
+        clearSelection();
+      }
+      return;
+    }
+
+    // 3. Mode annotation : si une sélection est active ou Maj enfoncée, on édite la sélection.
+    if (!start && (selectedIndexes.length > 0 || event?.shiftKey)) {
+      if (hitIdx !== null) {
+        toggleShotIndex(hitIdx);
+        return;
+      }
+      if (selectedIndexes.length > 0) {
+        clearSelection();
+        return;
+      }
+    }
+
+    // 4. Tracé normal d'une nouvelle flèche en 2 clics.
+    handlePick(point);
+  };
+
+  // Compteurs du bas : ceux de la sélection quand des flèches sont désignées,
   // sinon ceux de toutes les flèches du terrain.
-  const countedShots = useMemo(() => selectedShots(shots, selectedIndexes), [shots, selectedIndexes]);
+  const countedShots = useMemo(
+    () => selectedShots(shots, selectedIndexes),
+    [shots, selectedIndexes]
+  );
   const counts = countByResult(countedShots);
+
+  const canSelectShots = shots.length > 0 && !start && !regrouping;
+  const canClickShots =
+    shots.length > 0 && !start && !regrouping && (readOnly || selectedIndexes.length > 0);
+
   const courtProps = {
     teams,
     shots,
     start: readOnly ? null : start,
     hover: readOnly ? null : hover,
+    regrouping,
+    regroupHover,
     selection,
     selectedIndexes,
     dragging,
-    // En consultation, le terrain sert à désigner une zone de flèches.
-    ...(readOnly
-      ? { onSelectStart: startSelection, onSelectMove: moveSelection, onSelectEnd: endSelection }
-      : { onPick: handlePick, onMove: setHover }),
+    canSelectShots,
+    canClickShots,
+    onCourtClick: handleCourtClick,
+    onMove: handleCourtMove,
+    onSelectStart: startSelection,
+    onSelectMove: moveSelection,
+    onSelectEnd: endSelection,
   };
   const playerName = player?.name || `N°${player?.number}`;
 
+  const renderStatsBar = () => (
+    <div className="tj-card-stats">
+      {shots.length === 0 && (
+        <span className="tj-hint">
+          {readOnly ? 'Aucune flèche pour ce joueur.' : '1er clic : départ · 2e clic : arrivée.'}
+        </span>
+      )}
+
+      {shots.length > 0 && selectedIndexes.length === 0 && !start && (
+        <span className="tj-hint">
+          {readOnly
+            ? 'Glissez sur le terrain (ou cliquez sur une flèche) pour sélectionner.'
+            : '1er clic : départ · 2e clic : arrivée · Glissez pour sélectionner des flèches.'}
+        </span>
+      )}
+
+      {regrouping && selectedIndexes.length > 0 && (
+        <>
+          <span className="tj-regroup-prompt">
+            <Target size={12} />
+            Cliquez sur le terrain pour choisir le départ commun ({selectedIndexes.length})
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={cancelRegroup}
+            title="Annuler le regroupement (Échap)"
+          >
+            Annuler
+          </button>
+        </>
+      )}
+
+      {!regrouping && selectedIndexes.length > 0 && (
+        <>
+          <span className="tj-sel-count" title="Flèches sélectionnées sur ce terrain">
+            <Crosshair size={12} />
+            {selectedIndexes.length} flèche{selectedIndexes.length > 1 ? 's' : ''} sélectionnée{selectedIndexes.length > 1 ? 's' : ''}
+            <button type="button" className="tj-sel-clear" onClick={clearSelection} title="Effacer la sélection">
+              <X size={11} />
+            </button>
+          </span>
+          {canRegroup && (
+            <button
+              type="button"
+              className="tj-regroup-btn"
+              onClick={startRegroup}
+              title="Réunir les flèches sélectionnées sur un même point de départ en conservant leurs points d’arrivée"
+            >
+              <Target size={12} />
+              Regrouper
+            </button>
+          )}
+          {canDelete && (
+            <button
+              type="button"
+              className="tj-delete-sel-btn"
+              onClick={deleteSelected}
+              title="Supprimer les flèches sélectionnées (Suppr)"
+            >
+              <Trash size={12} />
+              Supprimer
+            </button>
+          )}
+          <span className="tj-hint">Compteurs de la sélection :</span>
+        </>
+      )}
+
+      {TRAJECTORY_RESULTS.filter((r) => counts[r.id] > 0).map((r) => (
+        <span key={r.id} className="tj-chip" style={{ borderColor: r.color, color: r.color }}>
+          {r.short} {counts[r.id]}
+        </span>
+      ))}
+    </div>
+  );
+
   return (
-    <div className={`tj-card tj-kind-${kind} ${start ? 'drawing' : ''}${readOnly ? ' readonly selectable' : ''}`}>
+    <div
+      className={`tj-card tj-kind-${kind} ${start || regrouping ? 'drawing' : ''}${readOnly ? ' readonly selectable' : ''}`}
+    >
       <div className="tj-card-head">
         <span className="tj-number" style={{ borderColor: roleColor(player?.role) }}>{player?.number}</span>
         <span className="tj-name" title={playerName}>{playerName}</span>
@@ -486,33 +810,7 @@ export default function TrajectoryCourt({ player, shots = [], kind, teams, onCom
 
       <CourtSvg markerId={markerId} kind={kind} className={start ? 'drawing' : ''} {...courtProps} />
 
-      <div className="tj-card-stats">
-        {shots.length === 0 && (
-          <span className="tj-hint">
-            {readOnly ? 'Aucune flèche pour ce joueur.' : '1er clic : départ · 2e clic : arrivée.'}
-          </span>
-        )}
-        {readOnly && shots.length > 0 && selectedIndexes.length === 0 && (
-          <span className="tj-hint">Glissez sur le terrain pour désigner une zone de flèches.</span>
-        )}
-        {readOnly && selectedIndexes.length > 0 && (
-          <span className="tj-sel-count" title="Flèches traversées par la zone désignée">
-            <Crosshair size={12} />
-            {selectedIndexes.length} flèche{selectedIndexes.length > 1 ? 's' : ''} sélectionnée{selectedIndexes.length > 1 ? 's' : ''}
-            <button type="button" className="tj-sel-clear" onClick={clearSelection} title="Effacer la sélection">
-              <X size={11} />
-            </button>
-          </span>
-        )}
-        {readOnly && selectedIndexes.length > 0 && (
-          <span className="tj-hint">Compteurs de la sélection :</span>
-        )}
-        {TRAJECTORY_RESULTS.filter((r) => counts[r.id] > 0).map((r) => (
-          <span key={r.id} className="tj-chip" style={{ borderColor: r.color, color: r.color }}>
-            {r.short} {counts[r.id]}
-          </span>
-        ))}
-      </div>
+      {renderStatsBar()}
 
       <AnimatePresence>
         {expanded && (
@@ -542,10 +840,13 @@ export default function TrajectoryCourt({ player, shots = [], kind, teams, onCom
                 </span>
               </div>
               <CourtSvg markerId={`${markerId}-big`} kind={kind} className="tj-court-big" {...courtProps} />
+              {renderStatsBar()}
               <p className="dv-hint">
                 {readOnly
-                  ? 'Consultation : glissez sur le terrain pour désigner une zone — les flèches concernées passent en violet et les compteurs du bas se limitent à cette sélection. Le menu « Filtres » choisit les issues affichées.'
-                  : '1er clic : point de départ · 2e clic : point d’arrivée. Hors des lignes la flèche passe au rouge automatiquement ; dans le terrain, choisissez l’issue de la frappe.'}
+                  ? canRegroup || canDelete
+                    ? 'Glissez sur le terrain (ou cliquez sur une flèche) pour sélectionner une ou plusieurs flèches, puis utilisez « Regrouper » (pour choisir un départ commun) ou « Supprimer ».'
+                    : 'Consultation : glissez sur le terrain pour désigner une zone — les flèches concernées passent en violet et les compteurs du bas se limitent à cette sélection.'
+                  : '1er clic : point de départ · 2e clic : point d’arrivée. Glissez sur le terrain (ou Maj+clic sur une flèche) pour sélectionner une ou des flèches afin de les regrouper ou les supprimer.'}
               </p>
             </motion.div>
           </motion.div>

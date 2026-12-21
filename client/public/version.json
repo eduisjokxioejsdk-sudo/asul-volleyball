@@ -1,8 +1,18 @@
 {
-  "version": "3.27.5",
-  "releasedAt": "2026-12-11",
+  "version": "3.27.6",
+  "releasedAt": "2026-12-21",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.6",
+      "date": "2026-12-21",
+      "title": "Trajectoires (regrouper & supprimer) et barre Espace sur YouTube en mode Stats",
+      "items": [
+        "Mode Stats (vidéo YouTube et locale) : la barre Espace met désormais en pause ou relance la lecture vidéo dans tous les onglets, y compris depuis le champ de saisie des codes",
+        "Fiches de trajectoires : sélection d'une ou plusieurs flèches (glisser-déposer ou clic) avec bouton Regrouper pour réunir leurs points de départ tout en conservant leurs arrivées",
+        "Fiches de trajectoires : bouton Supprimer (et touche Suppr) pour retirer les flèches sélectionnées avec sauvegarde automatique"
+      ]
+    },
     {
       "version": "3.27.5",
       "date": "2026-12-11",

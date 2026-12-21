@@ -152,6 +152,13 @@ const SmartVideoPlayer = forwardRef(function SmartVideoPlayer(
           return ytStateRef.current.duration;
         },
         get paused() {
+          const p = ytPlayerRef.current;
+          const YTState = typeof window !== 'undefined' ? window.YT?.PlayerState : null;
+          if (p && ytReadyRef.current && typeof p.getPlayerState === 'function' && YTState) {
+            const state = p.getPlayerState();
+            if (state === YTState.PLAYING) return false;
+            if (state === YTState.PAUSED || state === YTState.ENDED || state === YTState.CUED) return true;
+          }
           return ytStateRef.current.paused;
         },
         get playbackRate() {
@@ -170,6 +177,7 @@ const SmartVideoPlayer = forwardRef(function SmartVideoPlayer(
           }
         },
         play() {
+          ytStateRef.current.paused = false;
           const p = ytPlayerRef.current;
           if (p && ytReadyRef.current && typeof p.playVideo === 'function') {
             p.playVideo();
@@ -177,6 +185,7 @@ const SmartVideoPlayer = forwardRef(function SmartVideoPlayer(
           return Promise.resolve();
         },
         pause() {
+          ytStateRef.current.paused = true;
           const p = ytPlayerRef.current;
           if (p && ytReadyRef.current && typeof p.pauseVideo === 'function') {
             p.pauseVideo();

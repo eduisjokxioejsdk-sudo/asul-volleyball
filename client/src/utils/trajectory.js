@@ -352,6 +352,43 @@ export function selectedShots(shots, selectedIndexes) {
 }
 
 /**
+ * Réunit les flèches désignées (`targets`) sur un même point de départ
+ * (`newStart`), tout en conservant leurs points d'arrivée (`end`), leur issue
+ * (`result`) et toutes leurs autres propriétés. Les flèches non désignées
+ * restent inchangées.
+ *
+ * @param {Array} allShots liste complète des flèches de la fiche
+ * @param {Iterable<Object>} targets objets flèches sélectionnés à regrouper
+ * @param {{x:number,y:number}} newStart nouveau point de départ commun
+ * @returns {Array} nouvelle liste de flèches mise à jour
+ */
+export function regroupShotsToStart(allShots, targets, newStart) {
+  const list = allShots || [];
+  if (!newStart || !Number.isFinite(newStart.x) || !Number.isFinite(newStart.y)) {
+    return list;
+  }
+  const targetSet = new Set(targets || []);
+  if (targetSet.size === 0) return list;
+  const start = { x: r1(newStart.x), y: r1(newStart.y) };
+  return list.map((shot) => (targetSet.has(shot) ? { ...shot, start: { ...start } } : shot));
+}
+
+/**
+ * Retire de la fiche toutes les flèches désignées (`targets`), sans modifier
+ * les autres flèches (autres joueurs, autres frappes ou issues masquées).
+ *
+ * @param {Array} allShots liste complète des flèches de la fiche
+ * @param {Iterable<Object>} targets objets flèches sélectionnés à supprimer
+ * @returns {Array} nouvelle liste de flèches sans les cibles
+ */
+export function removeSelectedShots(allShots, targets) {
+  const list = allShots || [];
+  const targetSet = new Set(targets || []);
+  if (targetSet.size === 0) return list;
+  return list.filter((shot) => !targetSet.has(shot));
+}
+
+/**
  * Postes de départ d'une attaque : les trois zones de l'avant (4, 3, 2) et le
  * regroupement des zones arrière (5, 6, 1, 7, 8, 9). Sert au tri des attaques
  * selon l'endroit d'où part la flèche.

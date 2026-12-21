@@ -47,6 +47,7 @@ const describeDefault = (it) => {
  * @param {Function} props.onBackspace
  * @param {Function} props.onClear
  * @param {Function} props.onCommit - (overrideBuffer?: string) => void
+ * @param {Function} [props.onTogglePlayback] - bascule lecture/pause avec la barre espace
  * @param {boolean} [props.disabled]
  * @param {React.ReactNode} props.commitLabel - contenu du bouton de validation
  * @param {React.ReactNode} [props.warnings]
@@ -74,6 +75,7 @@ export default function CodingConsole({
   onBackspace,
   onClear,
   onCommit,
+  onTogglePlayback,
   disabled,
   commitLabel,
   warnings,
@@ -130,6 +132,19 @@ export default function CodingConsole({
 
   const handleInputKeyDown = (e) => {
     if (disabled) return;
+
+    if (
+      onTogglePlayback &&
+      (e.key === ' ' || e.code === 'Space') &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      onTogglePlayback();
+      return;
+    }
 
     // 1. Interception via le moteur de Keyboard Remapping (1-to-Many + Auto-Enter)
     const remapResult = handleRemappedKeyDown(e, {

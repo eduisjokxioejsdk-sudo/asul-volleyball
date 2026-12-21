@@ -568,6 +568,73 @@ console.log('\n== Distribution d’un match : Analyse (complet) & Banc (synthès
   }
 }
 
+console.log('\n== Fiches de trajectoires (terrain, consultation et annotation) ==');
+{
+  const courtMod = await vite.ssrLoadModule('/src/components/TrajectoryCourt.jsx');
+  const TrajectoryCourt = courtMod.default;
+  const sampleShots = [
+    { id: 1, team_side: 'home', player_number: 4, kind: 'attack', start: { x: 72, y: 20 }, end: { x: 145, y: 28 }, result: 'point' },
+    { id: 2, team_side: 'home', player_number: 4, kind: 'attack', start: { x: 76, y: 24 }, end: { x: 152, y: 74 }, result: 'feinte_continuite' },
+  ];
+  try {
+    const courtHtml = renderToString(
+      React.createElement(TrajectoryCourt, {
+        player: { number: 4, name: 'Attaquant', role: 'outside' },
+        shots: sampleShots,
+        kind: 'attack',
+        teams: { left: 'ASUL', right: 'Narbonne' },
+        onComplete: noop,
+        onRemoveLast: noop,
+        onRegroup: noop,
+        onDeleteShots: noop,
+      })
+    );
+    check('TrajectoryCourt en annotation se rend avec zones de sélection', /tj-court-svg/.test(courtHtml) && /tj-shot-hit/.test(courtHtml));
+
+    const consultCourtHtml = renderToString(
+      React.createElement(TrajectoryCourt, {
+        player: { number: 4, name: 'Attaquant', role: 'outside' },
+        shots: sampleShots,
+        kind: 'attack',
+        teams: { left: 'ASUL', right: 'Narbonne' },
+        onRegroup: noop,
+        onDeleteShots: noop,
+        readOnly: true,
+      })
+    );
+    check('TrajectoryCourt en consultation se rend avec sélection active', /selectable/.test(consultCourtHtml) && /tj-shot-hit/.test(consultCourtHtml));
+  } catch (err) {
+    check('TrajectoryCourt se rend sans erreur', false, `${err.name}: ${err.message}`);
+  }
+
+  for (const [pageFile, routePattern, initialUrl] of [
+    ['/src/pages/TrajectoryDashboard.jsx', '/trajectories/:id', '/trajectories/1'],
+    ['/src/pages/TrajectoryView.jsx', '/trajectories/:id/consult', '/trajectories/1/consult'],
+  ]) {
+    const mod = await vite.ssrLoadModule(pageFile);
+    const Page = mod.default;
+    try {
+      const html = renderToString(
+        React.createElement(
+          MemoryRouter,
+          { initialEntries: [initialUrl] },
+          React.createElement(
+            Routes,
+            null,
+            React.createElement(Route, {
+              path: routePattern,
+              element: React.createElement(Page, { user: { email: 'coach@asul.test', name: 'Coach' } }),
+            })
+          )
+        )
+      );
+      check(`${path.basename(pageFile)} se rend sans erreur`, html.length > 0);
+    } catch (err) {
+      check(`${path.basename(pageFile)} se rend sans erreur`, false, `${err.name}: ${err.message}`);
+    }
+  }
+}
+
 await vite.close();
 console.log(failures === 0 ? '\nTOUT EST OK\n' : `\n${failures} ÉCHEC(S)\n`);
 process.exit(failures === 0 ? 0 : 1);

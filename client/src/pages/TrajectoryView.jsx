@@ -27,12 +27,15 @@ import {
   filterShots,
   filterShotsByZone,
   normalizeResultForKind,
+  regroupShotsToStart,
+  removeSelectedShots,
   resultsForKind,
   rosterOf,
   shotFromRow,
+  shotToRow,
 } from '../utils/trajectory';
 import { formatKeyLabel } from '../utils/shortcuts';
-import { Eye, House, Keyboard, Pencil, Plane, Users } from '../components/icons';
+import { Check, Eye, House, Keyboard, Pencil, Plane, Save, Users } from '../components/icons';
 
 const TEAM_TABS = [
   { side: 'home', label: 'Équipe 1', icon: House },
@@ -55,13 +58,24 @@ export default function TrajectoryView({ user }) {
   const [hidden, setHidden] = useState([]); // issues masquées par le filtre
   const [zone, setZone] = useState('all'); // poste de départ des attaques affichées
   const [flash, setFlash] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [hasSavedEdit, setHasSavedEdit] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   // Le bouton « Consulter » clignote cinq secondes à l'ouverture : la fiche
   // s'ouvre désormais en consultation, et non plus en marquage.
   const [blink, setBlink] = useState(true);
 
+  const loadedRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const saveTimer = useRef(null);
   const flashTimer = useRef(null);
   const blinkTimer = useRef(null);
+
+  useEffect(() => {
+    loadedRef.current = false;
+    dirtyRef.current = false;
+    setHasSavedEdit(false);
+  }, [id]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,6 +94,7 @@ export default function TrajectoryView({ user }) {
       setError(err.response?.data?.error || 'Fiche de trajectoire introuvable.');
     } finally {
       setLoading(false);
+      loadedRef.current = true;
     }
   }, [id]);
 
@@ -91,7 +106,29 @@ export default function TrajectoryView({ user }) {
     flashTimer.current = setTimeout(() => setFlash(null), 2500);
   }, []);
 
+  // Sauvegarde automatique lorsqu'un regroupement de flèches est effectué.
+  useEffect(() => {
+    if (!loadedRef.current || !dirtyRef.current) return undefined;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    setSaving(true);
+    saveTimer.current = setTimeout(async () => {
+      try {
+        await trajectoryAPI.saveShots(id, shots.map(shotToRow));
+        dirtyRef.current = false;
+        setSaving(false);
+        setHasSavedEdit(true);
+      } catch (err) {
+        setSaving(false);
+        notify(false, err.response?.data?.error || 'Échec de l’enregistrement.');
+      }
+    }, 500);
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+  }, [shots, id, notify]);
+
   useEffect(() => () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
     if (flashTimer.current) clearTimeout(flashTimer.current);
     if (blinkTimer.current) clearTimeout(blinkTimer.current);
   }, []);
@@ -148,6 +185,34 @@ export default function TrajectoryView({ user }) {
   const recap = useMemo(() => countByResult(shownShots), [shownShots]);
   const filterResults = useMemo(() => resultsForKind(kind), [kind]);
   const kindLabel = kindLabelOf(kind);
+
+  const handleRegroup = useCallback(
+    (player, targetShots, newStart) => {
+      if (!targetShots?.length || !newStart) return;
+      dirtyRef.current = true;
+      setShots((prev) => regroupShotsToStart(prev, targetShots, newStart));
+      const n = targetShots.length;
+      notify(
+        true,
+        `${n} flèche${n > 1 ? 's' : ''} regroupée${n > 1 ? 's' : ''} sur un même départ — n°${player.number} (${kindLabel}).`
+      );
+    },
+    [kindLabel, notify]
+  );
+
+  const handleDeleteSelected = useCallback(
+    (player, targetShots) => {
+      if (!targetShots?.length) return;
+      dirtyRef.current = true;
+      setShots((prev) => removeSelectedShots(prev, targetShots));
+      const n = targetShots.length;
+      notify(
+        true,
+        `${n} flèche${n > 1 ? 's' : ''} supprimée${n > 1 ? 's' : ''} — n°${player.number} (${kindLabel}).`
+      );
+    },
+    [kindLabel, notify]
+  );
 
   // --- Rendu ----------------------------------------------------------------
   if (loading) {
@@ -222,6 +287,11 @@ export default function TrajectoryView({ user }) {
           >
             <Pencil size={14} /> Annoter
           </button>
+          {(saving || hasSavedEdit) && (
+            <div className="dv-save-state">
+              {saving ? (<><Save size={12} /> Enregistrement…</>) : (<><Check size={12} /> Enregistré</>)}
+            </div>
+          )}
         </nav>
 
         <div className="vd-main">
@@ -270,11 +340,10 @@ export default function TrajectoryView({ user }) {
             {flash && <div className={`live-msg ${flash.ok ? 'ok' : 'err'}`}>{flash.text}</div>}
 
             <p className="dv-hint">
-              Lecture seule : aucune flèche ne peut être ajoutée ni modifiée ici. Glissez sur un terrain pour désigner une
-              zone : les flèches concernées passent en violet et les compteurs sous le terrain se limitent à cette
-              sélection. Cliquez sur un terrain pour l’agrandir, utilisez « Filtres » pour n’afficher que certains types
-              de flèches et « Poste de départ » pour trier les attaques selon la zone d’où part la flèche (4, 3, 2 ou
-              arrière).
+              Glissez sur un terrain (ou cliquez sur une flèche) pour sélectionner une ou plusieurs flèches : elles passent
+              en violet, les compteurs se limitent à cette sélection et les boutons « Regrouper » (départ commun) et
+              « Supprimer » s’affichent. Cliquez sur l’icône d’agrandissement pour zoomer sur un joueur, utilisez « Filtres »
+              pour trier les issues et « Poste de départ » pour filtrer les attaques par zone (4, 3, 2 ou arrière).
             </p>
 
             <div className="tj-recap">
@@ -314,6 +383,8 @@ export default function TrajectoryView({ user }) {
                     kind={kind}
                     teams={{ left: currentName, right: opponentName }}
                     shots={shownShots.filter((s) => Number(s.player_number) === player.number)}
+                    onRegroup={(targetShots, newStart) => handleRegroup(player, targetShots, newStart)}
+                    onDeleteShots={(targetShots) => handleDeleteSelected(player, targetShots)}
                     readOnly
                   />
                 ))}

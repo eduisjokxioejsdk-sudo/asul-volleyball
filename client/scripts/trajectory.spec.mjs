@@ -22,6 +22,8 @@ import {
   normalizeRect,
   normalizeResultForKind,
   popupResultsFor,
+  regroupShotsToStart,
+  removeSelectedShots,
   resultColor,
   resultIsArc,
   resultLabel,
@@ -303,6 +305,55 @@ check('plusieurs flèches désignées', selectedShotIndexes([flecheDroite, feint
 check('aucune flèche : liste vide', selectedShotIndexes([], zone).length === 0);
 check('liste absente acceptée', selectedShotIndexes(null, zone).length === 0);
 check('zone absente acceptée', selectedShotIndexes([flecheDroite], null).length === 0);
+
+console.log('\n== Regroupement de flèches sur un même point de départ ==');
+{
+  const s1 = { id: 1, team_side: 'home', player_number: 4, kind: 'attack', start: { x: 70, y: 18 }, end: { x: 140, y: 20 }, result: 'point' };
+  const s2 = { id: 2, team_side: 'home', player_number: 4, kind: 'attack', start: { x: 76, y: 24 }, end: { x: 155, y: 78 }, result: 'feinte_continuite' };
+  const s3 = { id: 3, team_side: 'home', player_number: 4, kind: 'attack', start: { x: 80, y: 50 }, end: { x: 120, y: 45 }, result: 'out' };
+  const sOther = { id: 4, team_side: 'home', player_number: 9, kind: 'serve', start: { x: 2, y: 30 }, end: { x: 160, y: 40 }, result: 'point' };
+  const all = [s1, s2, s3, sOther];
+
+  const regrouped = regroupShotsToStart(all, [s1, s2], { x: 74.36, y: 21.04 });
+  check('même nombre total de flèches conservé', regrouped.length === 4, `${regrouped.length}`);
+  check(
+    'les flèches sélectionnées partagent le nouveau point de départ (arrondi au dixième)',
+    regrouped[0].start.x === 74.4 &&
+      regrouped[0].start.y === 21 &&
+      regrouped[1].start.x === 74.4 &&
+      regrouped[1].start.y === 21,
+    JSON.stringify([regrouped[0].start, regrouped[1].start])
+  );
+  check(
+    'les points d’arrivée et les issues des flèches regroupées sont conservés',
+    regrouped[0].end.x === 140 &&
+      regrouped[0].end.y === 20 &&
+      regrouped[0].result === 'point' &&
+      regrouped[1].end.x === 155 &&
+      regrouped[1].end.y === 78 &&
+      regrouped[1].result === 'feinte_continuite'
+  );
+  check(
+    'les flèches non sélectionnées ne bougent pas (référence conservée)',
+    regrouped[2] === s3 && regrouped[3] === sOther
+  );
+  check(
+    'les objets originaux ne sont pas mutés (copies distinctes pour start)',
+    s1.start.x === 70 && regrouped[0].start !== regrouped[1].start
+  );
+  check('cibles vides : liste renvoyée telle quelle', regroupShotsToStart(all, [], { x: 50, y: 50 }) === all);
+  check('point invalide : liste renvoyée telle quelle', regroupShotsToStart(all, [s1], null) === all);
+  check('liste absente acceptée', regroupShotsToStart(null, [s1], { x: 10, y: 10 }).length === 0);
+
+  console.log('\n== Suppression de flèches sélectionnées ==');
+  const afterSingle = removeSelectedShots(all, [s2]);
+  check('suppression d’une seule flèche sélectionnée', afterSingle.length === 3 && !afterSingle.includes(s2));
+  check('les autres flèches restent intactes et dans l’ordre', afterSingle[0] === s1 && afterSingle[1] === s3 && afterSingle[2] === sOther);
+  const afterMulti = removeSelectedShots(all, [s1, s3]);
+  check('suppression de plusieurs flèches sélectionnées', afterMulti.length === 2 && afterMulti[0] === s2 && afterMulti[1] === sOther);
+  check('sélection vide : liste renvoyée telle quelle', removeSelectedShots(all, []) === all);
+  check('liste absente acceptée à la suppression', removeSelectedShots(null, [s1]).length === 0);
+}
 
 console.log(failures === 0 ? '\nTOUT EST OK\n' : `\n${failures} ÉCHEC(S)\n`);
 process.exit(failures === 0 ? 0 : 1);

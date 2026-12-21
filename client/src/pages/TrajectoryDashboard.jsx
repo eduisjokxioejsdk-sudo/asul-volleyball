@@ -22,6 +22,8 @@ import {
   countByResult,
   normalizeResultForKind,
   popupResultsFor,
+  regroupShotsToStart,
+  removeSelectedShots,
   resultColor,
   resultIsArc,
   resultLabel,
@@ -170,6 +172,34 @@ export default function TrajectoryDashboard() {
       setPending({ ...base, player });
     },
     [side, kind, addShot, notify]
+  );
+
+  const handleRegroup = useCallback(
+    (player, targetShots, newStart) => {
+      if (!targetShots?.length || !newStart) return;
+      dirtyRef.current = true;
+      setShots((prev) => regroupShotsToStart(prev, targetShots, newStart));
+      const n = targetShots.length;
+      notify(
+        true,
+        `${n} flèche${n > 1 ? 's' : ''} regroupée${n > 1 ? 's' : ''} sur un même départ — n°${player.number} (${kindLabel}).`
+      );
+    },
+    [kindLabel, notify]
+  );
+
+  const handleDeleteSelected = useCallback(
+    (player, targetShots) => {
+      if (!targetShots?.length) return;
+      dirtyRef.current = true;
+      setShots((prev) => removeSelectedShots(prev, targetShots));
+      const n = targetShots.length;
+      notify(
+        true,
+        `${n} flèche${n > 1 ? 's' : ''} supprimée${n > 1 ? 's' : ''} — n°${player.number} (${kindLabel}).`
+      );
+    },
+    [kindLabel, notify]
   );
 
   const chooseResult = (result) => {
@@ -392,6 +422,7 @@ export default function TrajectoryDashboard() {
               {kind === 'serve'
                 ? ' (point, continuité ou faute — les feintes et les balles contrées ne concernent que l’attaque).'
                 : ' (point, feinte point, feinte continuité, continuité, faute ou contrée — les feintes sont tracées en arc de cercle, la balle contrée en orange).'}
+              {' '}Glissez sur un terrain (ou Maj+clic sur une flèche) pour sélectionner une ou des flèches puis utilisez « Regrouper » ou « Supprimer ».
             </p>
 
             <div className="tj-recap">
@@ -427,6 +458,8 @@ export default function TrajectoryDashboard() {
                       shots={playerShots}
                       onComplete={(from, to, result) => handleComplete(player, from, to, result)}
                       onRemoveLast={() => removeLastForPlayer(side, kind, player.number)}
+                      onRegroup={(targetShots, newStart) => handleRegroup(player, targetShots, newStart)}
+                      onDeleteShots={(targetShots) => handleDeleteSelected(player, targetShots)}
                     />
                   );
                 })}
