@@ -1660,9 +1660,9 @@ router.post('/:sessionId/finalize-recording', authenticateToken, (req, res) => {
             );
 
             db.run(
-              `INSERT OR REPLACE INTO volley_sync (video_id, anchor_timecode, anchor_system_time, lead_in, lead_out)
-               VALUES (?, 0, ?, 4, 3)`,
-              [videoId, anchorSystemTime]
+              `INSERT OR REPLACE INTO volley_sync (video_id, sync_offset, set_offsets, anchor_action_id, anchor_timecode, anchor_system_time, lead_in, lead_out)
+               VALUES (?, 0, '{}', NULL, NULL, NULL, 4, 3)`,
+              [videoId]
             );
             db.run('UPDATE live_sessions SET video_id = ? WHERE id = ?', [videoId, sessionId]);
 

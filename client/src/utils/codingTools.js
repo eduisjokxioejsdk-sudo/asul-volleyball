@@ -726,25 +726,6 @@ export function actionShortLabel(code) {
 // 6. CORRECTION : TEMPS, INSERTION, DÉPLACEMENT
 // ---------------------------------------------------------------------------
 
-/** Nouvelle synchronisation calée sur le premier service (« Caler ici »). */
-export function firstServeAnchor(actions, videoTime, sync = {}) {
-  const serve = (actions || []).find((a) => a?.action === 'S');
-  if (!serve) return { error: 'Aucun service codé : impossible de caler la vidéo.' };
-  const anchorSystemTime = serve.system_time ?? Math.floor(Date.now() / 1000);
-  const offset = Number(videoTime) - anchorSystemTime;
-  return {
-    sync: {
-      ...sync,
-      sync_offset: offset,
-      anchor_action_id: serve.id ?? serve.action_index ?? null,
-      anchor_timecode: Number(videoTime),
-      anchor_system_time: anchorSystemTime,
-    },
-    action: serve,
-    offset,
-  };
-}
-
 /** Action ciblée par son uid (ou null). */
 export function findAction(actions, uid) {
   return (actions || []).find((a) => a?.uid === uid) || null;

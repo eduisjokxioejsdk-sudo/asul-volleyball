@@ -37,7 +37,6 @@ import { computeMatchState } from '../../client/src/utils/rotation.js';
 import {
   codeIssues,
   drillDown,
-  firstServeAnchor,
   pointIndexAt,
   reviewTotals,
   rotationAt,
@@ -304,26 +303,17 @@ const withRoster = codeIssues(loaded.actions, { roster: { home: [2, 5], away: [3
 check('joueur absent de la fiche signalé', withRoster.some((i) => i.issue === 'unknown_player' && i.code === '*04S+'));
 
 
-console.log('\n== Mode Correction : calage de la vidéo ==');
+console.log('\n== Mode Correction : marges de lecture et tempo normal ==');
 const syncRes = await asul(base, `/api/datavolley/${videoId}/sync`, {
   method: 'PUT',
   token,
-  body: { sync_offset: 0, lead_in: 4, lead_out: 3 },
+  body: { sync_offset: 12.5, set_offsets: { '1': 5 }, lead_in: 4, lead_out: 3 },
 });
 eq('synchronisation enregistrée', syncRes.status, 200);
 const syncGet = await asul(base, `/api/datavolley/${videoId}/sync`, { token });
 eq('synchronisation relue', syncGet.data?.sync?.lead_in, 4);
-
-// « Caler ici » : l'heure système du premier service doit tomber pile sur la
-// position vidéo (c'est ce décalage qui place les actions sans temps vidéo).
-const anchor = firstServeAnchor(loaded.actions, 1005, syncGet.data.sync);
-eq('service d’ancre', anchor.action.code, '*04S+');
-eq('heure système du service', anchor.sync.anchor_system_time, 1000);
-eq('temps vidéo du service après calage', anchor.sync.anchor_system_time + anchor.offset, 1005);
-const syncSaved = await asul(base, `/api/datavolley/${videoId}/sync`, { method: 'PUT', token, body: anchor.sync });
-eq('calage enregistré', syncSaved.status, 200);
-const syncAfter = await asul(base, `/api/datavolley/${videoId}/sync`, { token });
-eq('décalage relu', Math.round(syncAfter.data.sync.sync_offset), Math.round(anchor.offset));
+eq('décalage réinitialisé à 0', syncGet.data?.sync?.sync_offset, 0);
+eq('décalages par set réinitialisés', JSON.stringify(syncGet.data?.sync?.set_offsets), '{}');
 
 // Ajustement du temps d'une action (mode Correction) puis enregistrement.
 const target = loaded.actions[2];

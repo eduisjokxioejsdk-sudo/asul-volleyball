@@ -860,12 +860,31 @@ db.serialize(() => {
     if (!names.includes('active')) db.run('ALTER TABLE team_players ADD COLUMN active INTEGER DEFAULT 1');
   });
 
-  // Migrate volley_sync : offsets vidéo par set (Point 22)
+  // Migrate volley_sync : réinitialisation des anciens décalages au tempo normal.
   db.all('PRAGMA table_info(volley_sync)', (err, columns) => {
     if (err) return;
     const names = (columns || []).map((c) => c.name);
     if (!names.length) return;
-    if (!names.includes('set_offsets')) db.run("ALTER TABLE volley_sync ADD COLUMN set_offsets TEXT DEFAULT '{}'");
+    const resetOffsets = () => {
+      db.run(
+        `UPDATE volley_sync
+            SET sync_offset = 0,
+                set_offsets = '{}',
+                anchor_action_id = NULL,
+                anchor_timecode = NULL,
+                anchor_system_time = NULL
+          WHERE sync_offset != 0
+             OR (set_offsets IS NOT NULL AND set_offsets != '{}')
+             OR anchor_action_id IS NOT NULL
+             OR anchor_timecode IS NOT NULL
+             OR anchor_system_time IS NOT NULL`
+      );
+    };
+    if (!names.includes('set_offsets')) {
+      db.run("ALTER TABLE volley_sync ADD COLUMN set_offsets TEXT DEFAULT '{}'", resetOffsets);
+    } else {
+      resetOffsets();
+    }
   });
 
   // Migrate teams : libéro, joueur remplacé, puis colonnes de la synchronisation

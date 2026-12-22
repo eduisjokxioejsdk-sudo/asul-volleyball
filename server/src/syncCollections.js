@@ -799,8 +799,8 @@ const matchesCollection = {
         video_uuid: r.video_id ? idToUuid.get(Number(r.video_id)) || null : null,
         home_team_uuid: r.home_team_uuid || (r.home_team_id ? teamMap.get(Number(r.home_team_id)) || null : null),
         away_team_uuid: r.away_team_uuid || (r.away_team_id ? teamMap.get(Number(r.away_team_id)) || null : null),
-        sync_offset: s && s.sync_offset != null ? Number(s.sync_offset) : 0,
-        set_offsets: s && s.set_offsets ? String(s.set_offsets) : '{}',
+        sync_offset: 0,
+        set_offsets: '{}',
         lead_in: s && s.lead_in != null ? Number(s.lead_in) : 4,
         lead_out: s && s.lead_out != null ? Number(s.lead_out) : 3,
       });
@@ -814,8 +814,8 @@ const matchesCollection = {
     finished_at: row.finished_at || null,
     home_team_uuid: row.home_team_uuid || null,
     away_team_uuid: row.away_team_uuid || null,
-    sync_offset: Number(row.sync_offset) || 0,
-    set_offsets: row.set_offsets || '{}',
+    sync_offset: 0,
+    set_offsets: '{}',
     lead_in: row.lead_in != null ? Number(row.lead_in) : 4,
     lead_out: row.lead_out != null ? Number(row.lead_out) : 3,
     deleted: Boolean(Number(row.deleted)),
@@ -862,8 +862,8 @@ const matchesCollection = {
          updated_at = CURRENT_TIMESTAMP`,
       [
         videoId,
-        Number(entry.sync_offset) || 0,
-        entry.set_offsets || '{}',
+        0,
+        '{}',
         entry.lead_in != null ? Number(entry.lead_in) : 4,
         entry.lead_out != null ? Number(entry.lead_out) : 3,
       ]

@@ -12,7 +12,7 @@ import { ChartColumn, CirclePlay, Keyboard, Pencil, Settings } from './icons';
 export const DV_MODES = [
   { key: 'saisie', label: 'Play-by-Play · Saisie', icon: Keyboard, kbd: 'F1', hint: 'Saisir les codes pendant le match' },
   { key: 'consultation', label: 'Banc / Coach', icon: CirclePlay, kbd: 'F3', hint: 'Mode Banc / Coach Tablet : rotation en cours, front d’attaque, alertes tactiques et relecture' },
-  { key: 'correction', label: 'Correction', icon: Pencil, kbd: 'F4', hint: 'Caler la vidéo, corriger les codes, compléter le match' },
+  { key: 'correction', label: 'Correction', icon: Pencil, kbd: 'F4', hint: 'Corriger les codes, compléter le match' },
   { key: 'analyse', label: 'Analyse', icon: ChartColumn, kbd: 'F5', hint: 'Feuille de match, Side-out (SO), Break Point (BP), rotations, zones, Setter Call' },
 ];
 

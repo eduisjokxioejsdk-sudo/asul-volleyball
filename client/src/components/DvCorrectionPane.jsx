@@ -1,15 +1,17 @@
 // ============================================================================
-// MODE CORRECTION — caler la vidéo (global + par set Point 22), réparer les
+// MODE CORRECTION — marges de lecture vidéo, réparer les
 // codes, compléter le match (avec coordonnées 100×100 Point 14).
 // ============================================================================
 
-import { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Clock, Crosshair, History, Settings, Target } from './icons';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Check, Clock, History, Settings, Target, Trash } from './icons';
 import DvCodeList from './DvCodeList';
 import AttackDirectionCourt from './AttackDirectionCourt';
 import CodingQualityBadge from './CodingQualityBadge';
-import { DV_ACTIONS, formatTimecode } from '../utils/datavolley';
-import { codeIssues, countIssuesByType, filterIssues, nextIssue } from '../utils/codingTools';
+import { DV_ACTIONS, formatTimecode, validateAction } from '../utils/datavolley';
+import { codeIssues, countIssuesByType, filterIssues, issuesByUid, nextIssue } from '../utils/codingTools';
+import { handleCodeFieldKeyDown } from '../utils/keyboardRemap';
+import useCodingKeyboard from '../hooks/useCodingKeyboard';
 
 export default function DvCorrectionPane({
   videoNode,
@@ -18,8 +20,6 @@ export default function DvCorrectionPane({
   issues,
   auditEntries = [],
   sync = {},
-  videoTime = 0,
-  onAnchorHere,
   onSyncPatch,
   onSeekAction,
   onPickZone,
@@ -28,6 +28,7 @@ export default function DvCorrectionPane({
   onDirectionMissing,
   onTimeShift,
   onSetTime,
+  onSetExactTime,
   onRemove,
   onMove,
   roster,
@@ -85,13 +86,23 @@ export default function DvCorrectionPane({
     <div className="dvx-correct">
       <div className="dvx-main">
         <div className="dvx-stage">{videoNode}</div>
+        <CodeStepper
+          actions={actions}
+          issueList={issueList}
+          selectedUid={selectedUid}
+          onSelect={onSelect}
+          onSeekAction={onSeekAction}
+          onTimeShift={onTimeShift}
+          onSetTime={onSetTime}
+          onSetExactTime={onSetExactTime}
+          onEditCode={onEditCode}
+          onPickZone={onPickZone}
+          onRemove={onRemove}
+          actionSet={actionSet}
+          disabled={disabled}
+        />
         <SyncTools
           sync={sync}
-          actions={actions}
-          actionSet={actionSet}
-          videoTime={videoTime}
-          disabled={disabled}
-          onAnchorHere={onAnchorHere}
           onSyncPatch={onSyncPatch}
         />
         <ReviewTools
@@ -215,86 +226,345 @@ export default function DvCorrectionPane({
   );
 }
 
-/** Outils de calage : ancre sur le premier service, marges de lecture et décalage par Set (Point 22). */
-function SyncTools({ sync, actions = [], actionSet, videoTime, disabled, onAnchorHere, onSyncPatch }) {
-  const setOffsets = sync?.set_offsets && typeof sync.set_offsets === 'object' ? sync.set_offsets : {};
+/** Parse un timecode saisi en `mm:ss(.d)` ou en secondes (`123.5`). */
+function parseTimecodeInput(raw) {
+  const s = String(raw || '').trim().replace(',', '.');
+  if (!s) return null;
+  if (s.includes(':')) {
+    const parts = s.split(':');
+    if (parts.length !== 2) return null;
+    const min = Number(parts[0]);
+    const sec = Number(parts[1]);
+    if (!Number.isFinite(min) || !Number.isFinite(sec) || min < 0 || sec < 0 || sec >= 60) return null;
+    return min * 60 + sec;
+  }
+  const num = Number(s);
+  return Number.isFinite(num) && num >= 0 ? num : null;
+}
 
-  const updateSetOffset = (setNum, val) => {
-    const nextOffsets = { ...setOffsets, [String(setNum)]: Number(val) || 0 };
-    onSyncPatch?.({ set_offsets: nextOffsets });
+/** Défilement pas à pas des codes avec édition directe du code et du timecode. */
+function CodeStepper({
+  actions = [],
+  issueList = [],
+  selectedUid,
+  onSelect,
+  onSeekAction,
+  onTimeShift,
+  onSetTime,
+  onSetExactTime,
+  onEditCode,
+  onPickZone,
+  onRemove,
+  actionSet,
+  disabled = false,
+}) {
+  const { shortcuts, keymapProfile } = useCodingKeyboard();
+  const [stepFilter, setStepFilter] = useState('issues'); // 'errors' | 'issues' | 'all'
+  const lastIndexRef = useRef(0);
+
+  const issueMap = useMemo(() => issuesByUid(issueList), [issueList]);
+
+  const errorActions = useMemo(
+    () => (actions || []).filter((a) => (issueMap.get(a.uid) || []).some((i) => i.severity === 'error')),
+    [actions, issueMap]
+  );
+  const issueActions = useMemo(
+    () => (actions || []).filter((a) => (issueMap.get(a.uid) || []).length > 0),
+    [actions, issueMap]
+  );
+
+  const stepList = useMemo(() => {
+    if (stepFilter === 'errors') return errorActions;
+    if (stepFilter === 'issues') return issueActions;
+    return actions || [];
+  }, [stepFilter, errorActions, issueActions, actions]);
+
+  const activeIndex = useMemo(() => {
+    if (!stepList.length) return -1;
+    const found = selectedUid ? stepList.findIndex((a) => a.uid === selectedUid) : -1;
+    if (found >= 0) {
+      lastIndexRef.current = found;
+      return found;
+    }
+    return Math.min(lastIndexRef.current, stepList.length - 1);
+  }, [stepList, selectedUid]);
+
+  const current = activeIndex >= 0 ? stepList[activeIndex] : null;
+  const currentIssues = current ? issueMap.get(current.uid) || [] : [];
+
+  const [draftCode, setDraftCode] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const [draftTime, setDraftTime] = useState('');
+  const [timeError, setTimeError] = useState('');
+
+  useEffect(() => {
+    setDraftCode(current?.code || '');
+    setCodeError('');
+    setDraftTime(current?.timecode != null ? formatTimecode(current.timecode) : '');
+    setTimeError('');
+  }, [current?.uid, current?.code, current?.timecode]);
+
+  const goTo = (idx) => {
+    if (!stepList.length) return;
+    const clamped = Math.max(0, Math.min(stepList.length - 1, idx));
+    const target = stepList[clamped];
+    if (!target) return;
+    lastIndexRef.current = clamped;
+    onSelect?.(target);
+    if (target.timecode != null) onSeekAction?.(target);
   };
 
-  const calibrateSetAtCurrentVideoTime = (setNum) => {
-    const firstServeOfSet = (actions || []).find((a) => {
-      const s = actionSet ? actionSet(a) : a.set_number;
-      return Number(s) === Number(setNum) && a.action === 'S' && a.timecode != null;
-    });
-    if (!firstServeOfSet) return;
-    const baseTime = Number(firstServeOfSet.timecode) + Number(sync.sync_offset || 0);
-    const delta = Math.round((videoTime - baseTime) * 10) / 10;
-    updateSetOffset(setNum, delta);
+  const changeFilter = (nextFilter) => {
+    setStepFilter(nextFilter);
+    lastIndexRef.current = 0;
+    const nextList = nextFilter === 'errors' ? errorActions : nextFilter === 'issues' ? issueActions : actions || [];
+    if (nextList.length) {
+      const first = nextList[0];
+      onSelect?.(first);
+      if (first.timecode != null) onSeekAction?.(first);
+    }
   };
+
+  const saveCode = () => {
+    if (!current || disabled) return;
+    const cleaned = draftCode.replace(/\s+/g, '').trim();
+    const check = validateAction(cleaned);
+    if (!check.valid) {
+      setCodeError(check.labels || 'Code incomplet ou invalide.');
+      return;
+    }
+    setCodeError('');
+    onEditCode?.(current, cleaned);
+  };
+
+  const saveTime = () => {
+    if (!current || disabled) return;
+    const parsed = parseTimecodeInput(draftTime);
+    if (parsed == null) {
+      setTimeError('Format attendu : mm:ss ou secondes (ex. 12:34 ou 754.5)');
+      return;
+    }
+    setTimeError('');
+    if (onSetExactTime) {
+      onSetExactTime(current, parsed);
+    } else if (onTimeShift) {
+      onTimeShift(current, parsed - Number(current.timecode || 0));
+    }
+  };
+
+  const setLabel = current ? actionSet?.(current) ?? current.set_number : null;
 
   return (
-    <div className="dvx-sync">
-      <h5 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <Settings size={14} /> Calage de la vidéo (Global & Par Set)
-      </h5>
-      <p className="dv-hint">
-        Cherchez le premier service dans la vidéo, puis <strong>Caler ici</strong>. Si la caméra a été coupée entre les sets,
-        ajustez le décalage propre à chaque set (Set 1 à Set 5).
-      </p>
-      <div className="dvx-sync-row">
-        <button type="button" className="btn btn-primary btn-sm" onClick={onAnchorHere} disabled={disabled}>
-          <Crosshair size={13} /> Caler ici (1er service Set 1)
-        </button>
-        <span className="dvx-offset" title="Décalage global appliqué à tous les codes">
-          <Clock size={12} /> décalage global {Number(sync.sync_offset || 0).toFixed(2)} s · vidéo {formatTimecode(videoTime)}
-        </span>
-      </div>
-
-      {/* Synchronisation Indépendante par Set (Point 22) */}
-      <div
-        style={{
-          marginTop: 10,
-          marginBottom: 10,
-          padding: '8px 10px',
-          borderRadius: 8,
-          background: 'rgba(15,23,42,0.45)',
-          border: '1px solid var(--border-color)',
-        }}
-      >
-        <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, color: '#38bdf8' }}>
-          ⏱️ Décalage indépendant par Set (Offset Set 1..5 en secondes)
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
-          {[1, 2, 3, 4, 5].map((s) => (
-            <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
-              <strong>Set {s}:</strong>
-              <input
-                type="number"
-                step="0.5"
-                value={setOffsets[String(s)] ?? 0}
-                onChange={(e) => updateSetOffset(s, e.target.value)}
-                style={{ width: 58, padding: '2px 4px', borderRadius: 4, fontFamily: 'monospace' }}
-                disabled={disabled}
-              />
-              <span>s</span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ padding: '2px 5px', fontSize: 10 }}
-                onClick={() => calibrateSetAtCurrentVideoTime(s)}
-                disabled={disabled}
-                title={`Caler le 1er service du Set ${s} sur la position vidéo actuelle`}
-              >
-                Caler S{s}
-              </button>
-            </div>
+    <div className="dvx-stepper">
+      <div className="dvx-stepper-head">
+        <h5>Correction pas à pas</h5>
+        <div className="dvx-issue-filter" style={{ margin: 0 }}>
+          {[
+            ['errors', 'Erreurs', errorActions.length],
+            ['issues', 'Erreurs + avert.', issueActions.length],
+            ['all', 'Tous les codes', (actions || []).length],
+          ].map(([key, label, total]) => (
+            <button
+              key={key}
+              type="button"
+              className={`dvm-btn dvm-mini ${stepFilter === key ? 'active' : ''}`}
+              onClick={() => changeFilter(key)}
+              aria-pressed={stepFilter === key}
+            >
+              {label} ({total})
+            </button>
           ))}
         </div>
       </div>
 
+      <div className="dvx-stepper-nav">
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => goTo(activeIndex - 1)}
+          disabled={activeIndex <= 0}
+          title="Code précédent"
+        >
+          ◀ Précédent
+        </button>
+        <span className="dvx-review-count">
+          {stepList.length ? `${activeIndex + 1} / ${stepList.length}` : '0 / 0'}
+        </span>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => goTo(activeIndex + 1)}
+          disabled={activeIndex < 0 || activeIndex >= stepList.length - 1}
+          title="Code suivant"
+        >
+          Suivant ▶
+        </button>
+        {current && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => onSeekAction?.(current)}
+            disabled={current.timecode == null}
+            title="Aller à ce moment dans la vidéo"
+          >
+            Voir vidéo
+          </button>
+        )}
+        {current && setLabel != null && (
+          <span className="dvx-offset">Set {setLabel} · #{current.action_index}</span>
+        )}
+      </div>
+
+      {!current ? (
+        <p className="dv-hint" style={{ margin: '6px 0 0' }}>
+          {stepFilter === 'errors'
+            ? 'Aucune erreur à corriger.'
+            : stepFilter === 'issues'
+            ? 'Aucune erreur ni avertissement à corriger.'
+            : 'Aucune action codée dans ce match.'}
+        </p>
+      ) : (
+        <div className="dvx-stepper-body">
+          {currentIssues.length > 0 && (
+            <div className="dvx-stepper-issues">
+              {currentIssues.map((it, idx) => (
+                <span key={`${it.issue}-${idx}`} className={`dvx-stepper-badge ${it.severity}`}>
+                  <AlertTriangle size={11} /> {it.label}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="dvx-stepper-row">
+            <label className="dvx-stepper-field">
+              <span>Code de la stat</span>
+              <div className="dvx-stepper-input-group">
+                <input
+                  type="text"
+                  className="dvx-stepper-code-input"
+                  value={draftCode}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    setDraftCode(e.target.value);
+                    if (codeError) setCodeError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      saveCode();
+                      return;
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setDraftCode(current.code || '');
+                      setCodeError('');
+                      return;
+                    }
+                    handleCodeFieldKeyDown(e, {
+                      value: draftCode,
+                      setValue: setDraftCode,
+                      shortcuts,
+                      profile: keymapProfile,
+                    });
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={saveCode}
+                  disabled={disabled || draftCode.trim() === current.code}
+                >
+                  <Check size={13} /> Valider
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onPickZone?.(current)}
+                  disabled={disabled}
+                  title="Choisir la zone sur le terrain"
+                >
+                  <Target size={13} /> Zone
+                </button>
+              </div>
+              {codeError && <span className="dvx-stepper-err">{codeError}</span>}
+            </label>
+
+            <label className="dvx-stepper-field">
+              <span>Timecode vidéo</span>
+              <div className="dvx-stepper-input-group">
+                <input
+                  type="text"
+                  className="dvx-stepper-time-input"
+                  placeholder="mm:ss ou s"
+                  value={draftTime}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    setDraftTime(e.target.value);
+                    if (timeError) setTimeError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      saveTime();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={saveTime}
+                  disabled={disabled}
+                  title="Appliquer le timecode saisi"
+                >
+                  <Clock size={13} /> OK
+                </button>
+                {[-1, -0.5, 0.5, 1].map((delta) => (
+                  <button
+                    key={delta}
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onTimeShift?.(current, delta)}
+                    disabled={disabled || current.timecode == null}
+                    title={`Décaler de ${delta > 0 ? '+' : ''}${delta} s`}
+                  >
+                    {delta > 0 ? `+${delta}` : delta}s
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onSetTime?.(current)}
+                  disabled={disabled}
+                  title="Prendre la position actuelle de la vidéo"
+                >
+                  = Vidéo
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onRemove?.(current)}
+                  disabled={disabled}
+                  title="Supprimer cette action"
+                >
+                  <Trash size={13} />
+                </button>
+              </div>
+              {timeError && <span className="dvx-stepper-err">{timeError}</span>}
+            </label>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Marges de lecture vidéo. */
+function SyncTools({ sync, onSyncPatch }) {
+  return (
+    <div className="dvx-sync">
+      <h5 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <Settings size={14} /> Marges de lecture vidéo
+      </h5>
       <div className="dvx-sync-row">
         <label className="dvx-filter">
           <span>Marge avant le point (s)</span>
@@ -316,9 +586,6 @@ function SyncTools({ sync, actions = [], actionSet, videoTime, disabled, onAncho
             onChange={(e) => onSyncPatch?.({ lead_out: Number(e.target.value) })}
           />
         </label>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSyncPatch?.({ open: true })}>
-          Synchronisation…
-        </button>
       </div>
     </div>
   );

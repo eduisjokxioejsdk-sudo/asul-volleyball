@@ -7597,7 +7597,123 @@ body {
 }
 
 
-/* --- Correction : calage, complÃ©tion, contrÃ´le des codes ------------------ */
+/* --- Correction : stepper, marges, complétion, contrôle des codes -------- */
+.dvx-stepper {
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-tertiary);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dvx-stepper-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dvx-stepper-head h5 {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.dvx-stepper-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dvx-stepper-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.dvx-stepper-issues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dvx-stepper-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+}
+
+.dvx-stepper-badge.error {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.dvx-stepper-badge.warning {
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.dvx-stepper-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.dvx-stepper-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 240px;
+}
+
+.dvx-stepper-field > span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.dvx-stepper-input-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.dvx-stepper-code-input,
+.dvx-stepper-time-input {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.dvx-stepper-code-input {
+  width: 120px;
+}
+
+.dvx-stepper-time-input {
+  width: 88px;
+}
+
+.dvx-stepper-err {
+  font-size: 11px;
+  color: var(--danger, #e05252);
+}
+
 .dvx-sync,
 .dvx-review {
   border: 1px solid var(--border-subtle);

@@ -596,7 +596,11 @@ router.get('/:videoId/sync', authenticateToken, (req, res) => {
       res.json({
         sync: {
           ...row,
-          set_offsets: parseSetOffsets(row.set_offsets),
+          sync_offset: 0,
+          set_offsets: {},
+          anchor_action_id: null,
+          anchor_timecode: null,
+          anchor_system_time: null,
         },
       });
     });
@@ -606,21 +610,15 @@ router.get('/:videoId/sync', authenticateToken, (req, res) => {
 // Save sync settings for a video (upsert + propagation Cloud via matchesCollection)
 router.put('/:videoId/sync', authenticateToken, (req, res) => {
   const { videoId } = req.params;
-  const { sync_offset, set_offsets, anchor_action_id, anchor_timecode, anchor_system_time, lead_in, lead_out } = req.body || {};
-  const setOffsetsJson = JSON.stringify(parseSetOffsets(set_offsets));
+  const { lead_in, lead_out } = req.body || {};
 
   verifyVideo(req, res, () => {
     db.run(
       `INSERT OR REPLACE INTO volley_sync
         (video_id, sync_offset, set_offsets, anchor_action_id, anchor_timecode, anchor_system_time, lead_in, lead_out)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, 0, '{}', NULL, NULL, NULL, ?, ?)`,
       [
         videoId,
-        sync_offset ?? 0,
-        setOffsetsJson,
-        anchor_action_id ?? null,
-        anchor_timecode ?? null,
-        anchor_system_time ?? null,
         lead_in ?? 4,
         lead_out ?? 3,
       ],
@@ -632,7 +630,11 @@ router.put('/:videoId/sync', authenticateToken, (req, res) => {
           res.json({
             sync: {
               ...row,
-              set_offsets: parseSetOffsets(row?.set_offsets),
+              sync_offset: 0,
+              set_offsets: {},
+              anchor_action_id: null,
+              anchor_timecode: null,
+              anchor_system_time: null,
             },
           });
         });

@@ -102,7 +102,6 @@ import {
   applyDirection,
   attacksWithoutDirection,
   codeIssues,
-  firstServeAnchor,
   hasUsableSegments,
   moveAction,
   commandToEvent,
@@ -247,6 +246,7 @@ function DataVolleyDashboard({ user, onLogout }) {
   const [auditEntries, setAuditEntries] = useState([]);
   const [sync, setSync] = useState({
     sync_offset: 0,
+    set_offsets: {},
     anchor_action_id: null,
     anchor_timecode: null,
     anchor_system_time: null,
@@ -988,8 +988,8 @@ function DataVolleyDashboard({ user, onLogout }) {
   // Segments des points (sans les temps morts) : sert à placer la vidéo au début
   // d'un point depuis la frise chronologique.
   const pointSegments = useMemo(
-    () => buildPointSegments(rallies, { syncOffset: sync.sync_offset || 0, leadIn: sync.lead_in ?? 4, leadOut: sync.lead_out ?? 3 }),
-    [rallies, sync]
+    () => buildPointSegments(rallies, { syncOffset: 0, leadIn: sync.lead_in ?? 4, leadOut: sync.lead_out ?? 3 }),
+    [rallies, sync.lead_in, sync.lead_out]
   );
 
   // Les remplacements enregistrés modifient les six pendant le rejeu du match.
@@ -1068,11 +1068,11 @@ function DataVolleyDashboard({ user, onLogout }) {
   const consultSegments = useMemo(
     () =>
       buildPointSegments(consultFiltered, {
-        syncOffset: sync.sync_offset || 0,
+        syncOffset: 0,
         leadIn: sync.lead_in ?? 4,
         leadOut: sync.lead_out ?? 3,
       }),
-    [consultFiltered, sync]
+    [consultFiltered, sync.lead_in, sync.lead_out]
   );
   const consultReady = hasUsableSegments(consultSegments);
 
@@ -1155,7 +1155,7 @@ function DataVolleyDashboard({ user, onLogout }) {
           home: (homeConfig?.roster || []).map((p) => p.number),
           away: (awayConfig?.roster || []).map((p) => p.number),
         },
-        requireTimecode: Number(sync.anchor_timecode || 0) > 0 || Number(sync.sync_offset || 0) !== 0,
+        requireTimecode: false,
         // Contrôles enrichis 3.1.0 : six, serveur attendu, remplacements,
         // directions, fin de set — tous des avertissements.
         enriched: true,
@@ -1163,7 +1163,7 @@ function DataVolleyDashboard({ user, onLogout }) {
         events,
         liberos: { home: homeConfig?.libero, away: awayConfig?.libero },
       }),
-    [actions, homeConfig, awayConfig, sync.anchor_timecode, sync.sync_offset, matchState, events]
+    [actions, homeConfig, awayConfig, matchState, events]
   );
 
   const hasAnyPosition = (l) => !!l && Object.values(l).some((v) => Number(v) > 0);
@@ -1387,12 +1387,11 @@ function DataVolleyDashboard({ user, onLogout }) {
   // Action active au timecode courant (pour l'incrustation TV Overlay)
   const activeOverlayAction = useMemo(() => {
     if (!actions.length) return null;
-    const offset = Number(sync.sync_offset || 0);
     let best = null;
     let bestDelta = Infinity;
     for (const a of actions) {
       if (a.timecode == null) continue;
-      const t = Number(a.timecode) + offset;
+      const t = Number(a.timecode);
       const diff = currentTime - t;
       if (diff >= -0.4 && diff <= 3.5 && Math.abs(diff) < bestDelta) {
         best = a;
@@ -1400,7 +1399,7 @@ function DataVolleyDashboard({ user, onLogout }) {
       }
     }
     return best || actions[actions.length - 1] || null;
-  }, [actions, currentTime, sync.sync_offset]);
+  }, [actions, currentTime]);
 
   // Clic sur la vidéo calibrée (4 coins) → ajoute la zone (et sous-zone) au tampon de codage
   const handleZoneFromVideoClick = useCallback(
@@ -1909,15 +1908,10 @@ function DataVolleyDashboard({ user, onLogout }) {
     [applyActions, notifyEvent]
   );
 
-  /** Temps vidéo effectif d'une action (timecode + décalage de synchronisation). */
+  /** Temps vidéo effectif d'une action (timecode au tempo normal). */
   const videoTimeOf = useCallback(
-    (a) => {
-      if (a?.timecode == null) return null;
-      const setNum = setOfAction(a) || 1;
-      const setOffset = Number(sync.set_offsets?.[String(setNum)] || 0);
-      return Number(a.timecode) + Number(sync.sync_offset || 0) + setOffset;
-    },
-    [sync.sync_offset, sync.set_offsets, setOfAction]
+    (a) => (a?.timecode == null ? null : Number(a.timecode)),
+    []
   );
 
   /** Va sur une action (Consultation, Correction, Analyse). */
@@ -1925,7 +1919,7 @@ function DataVolleyDashboard({ user, onLogout }) {
     (a) => {
       const t = videoTimeOf(a);
       if (t == null) {
-        setFlash({ ok: false, text: 'Cette action n’a pas de temps vidéo : calez d’abord la vidéo (mode Correction).' });
+        setFlash({ ok: false, text: 'Cette action n’a pas de temps vidéo.' });
         if (flashTimer.current) clearTimeout(flashTimer.current);
         flashTimer.current = setTimeout(() => setFlash(null), 4000);
         return;
@@ -2010,27 +2004,6 @@ function DataVolleyDashboard({ user, onLogout }) {
     [consultIndex, consultSegments, seekTo]
   );
 
-  /** Calage sur le premier service (mode Correction). */
-  const anchorFirstServe = useCallback(async () => {
-    const v = videoRef.current;
-    const res = firstServeAnchor(actionsRef.current, v ? v.currentTime : 0, sync);
-    if (res.error) {
-      setFlash({ ok: false, text: res.error });
-      if (flashTimer.current) clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => setFlash(null), 4000);
-      return;
-    }
-    setSync(res.sync);
-    try {
-      await datavolleyAPI.saveSync(id, res.sync);
-      setFlash({ ok: true, text: `Vidéo calée sur le premier service — décalage ${res.offset.toFixed(2)} s.` });
-    } catch (err) {
-      setFlash({ ok: false, text: 'Calage enregistré localement, mais non sauvegardé.' });
-    }
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setFlash(null), 4000);
-  }, [sync, id]);
-
   const patchSync = useCallback(
     (patch) => {
       if (patch.open) {
@@ -2077,13 +2050,26 @@ function DataVolleyDashboard({ user, onLogout }) {
     (a) => {
       const v = videoRef.current;
       const videoTime = v ? v.currentTime : 0;
-      const sourceTime = Math.max(0, videoTime - Number(sync.sync_offset || 0));
+      const sourceTime = Math.max(0, videoTime);
       applyActions(setActionTimecode(actionsRef.current, a.uid, sourceTime));
       setFlash({ ok: true, text: `${a.code} : temps fixé à ${formatTimecode(videoTime)}.` });
       if (flashTimer.current) clearTimeout(flashTimer.current);
       flashTimer.current = setTimeout(() => setFlash(null), 3000);
     },
-    [applyActions, sync.sync_offset]
+    [applyActions]
+  );
+
+  /** Correction : fixe le temps vidéo exact d'une action (en secondes). */
+  const setActionExactTime = useCallback(
+    (a, seconds) => {
+      if (!a?.uid || !Number.isFinite(seconds)) return;
+      const t = Math.max(0, Number(seconds));
+      applyActions(setActionTimecode(actionsRef.current, a.uid, t));
+      setFlash({ ok: true, text: `${a.code} : temps fixé à ${formatTimecode(t)}.` });
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+      flashTimer.current = setTimeout(() => setFlash(null), 3000);
+    },
+    [applyActions]
   );
 
   /** Correction : supprime une action (avec confirmation). */
@@ -2406,9 +2392,9 @@ function DataVolleyDashboard({ user, onLogout }) {
         seekTo(item.segmentStart);
         return;
       }
-      if (pt && Number.isFinite(pt.timecode)) seekTo(pt.timecode + (sync.sync_offset || 0));
+      if (pt && Number.isFinite(pt.timecode)) seekTo(pt.timecode);
     },
-    [pointSegments, seekTo, sync.sync_offset]
+    [pointSegments, seekTo]
   );
 
   const deleteRally = (rally) => {
@@ -2523,33 +2509,6 @@ function DataVolleyDashboard({ user, onLogout }) {
     } catch (err) {
       console.error('Failed to save demo actions:', err);
       showFlash(false, `Sauvegarde impossible : ${err?.response?.data?.error || err.message}`);
-    }
-  };
-
-  const anchorHere = async () => {
-    // Le premier code Service est utilisé comme ancre par défaut.
-    const anchorAction = actions.find((a) => a.action === 'S');
-    if (!anchorAction) {
-      setFlash({ ok: false, text: 'Aucun service codé : impossible d’ancrer.' });
-      return;
-    }
-    const v = videoRef.current;
-    const anchorTimecode = v ? v.currentTime : 0;
-    const anchorSystemTime = anchorAction.system_time ?? Math.floor(Date.now() / 1000);
-    const offset = anchorTimecode - anchorSystemTime;
-    const newSync = {
-      ...sync,
-      sync_offset: offset,
-      anchor_action_id: anchorAction.id ?? anchorAction.action_index,
-      anchor_timecode: anchorTimecode,
-      anchor_system_time: anchorSystemTime,
-    };
-    setSync(newSync);
-    try {
-      await datavolleyAPI.saveSync(id, newSync);
-      setFlash({ ok: true, text: `Ancre posée : offset ${offset.toFixed(2)} s` });
-    } catch (err) {
-      console.error('Failed to save sync:', err);
     }
   };
 
@@ -3906,7 +3865,7 @@ function DataVolleyDashboard({ user, onLogout }) {
                 />
               )}
 
-              {/* Mode Correction : calage de la vidéo, contrôle des codes. */}
+              {/* Mode Correction : marges de lecture, contrôle des codes. */}
               {mode === 'correction' && (
                 <DvCorrectionPane
                   videoNode={videoNode}
@@ -3915,8 +3874,6 @@ function DataVolleyDashboard({ user, onLogout }) {
                   issues={issues}
                   auditEntries={auditEntries}
                   sync={sync}
-                  videoTime={currentTime}
-                  onAnchorHere={anchorFirstServe}
                   onSyncPatch={patchSync}
                   onSeekAction={seekToAction}
                   onPickZone={(a) => setZoneActionUid(a.uid)}
@@ -3925,6 +3882,7 @@ function DataVolleyDashboard({ user, onLogout }) {
                   onDirectionMissing={goToAttackWithoutDirection}
                   onTimeShift={shiftActionTime}
                   onSetTime={setActionTimeToVideo}
+                  onSetExactTime={setActionExactTime}
                   onRemove={removeActionByUid}
                   onMove={moveActionByUid}
                   selectedUid={correctUid}
@@ -4255,12 +4213,7 @@ function DataVolleyDashboard({ user, onLogout }) {
         {showSync && (
           <motion.div className="modal-overlay" onClick={() => setShowSync(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <motion.div className="modal" onClick={(e) => e.stopPropagation()} initial={{ opacity: 0, scale: 0.96, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 16 }}>
-              <h2>Synchronisation</h2>
-              <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 14 }}>
-                Positionnez la vidéo sur le tout premier service du match, puis cliquez « Ancrer ici ». L’offset est appliqué aux actions codées en direct (system_time).
-              </p>
-              <div className="dv-sync-info">Offset actuel : {Number(sync.sync_offset || 0).toFixed(2)} s</div>
-              <button className="btn btn-primary btn-block" onClick={anchorHere} style={{ marginBottom: 14 }}><Crosshair size={14} /> Ancrer ici (timecode courant)</button>
+              <h2>Marges de lecture</h2>
               <div className="form-group">
                 <label>Lead-in (s)</label>
                 <input type="number" step="0.5" value={sync.lead_in ?? 4} onChange={(e) => setSync({ ...sync, lead_in: Number(e.target.value) })} />
