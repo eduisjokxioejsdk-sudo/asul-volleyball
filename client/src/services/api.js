@@ -170,8 +170,8 @@ export const teamsAPI = {
 // Partagées comme les équipes ; tous les comptes peuvent les supprimer.
 export const trajectoryAPI = {
   getAll: () => api.get('/trajectories'),
-  create: (name, homeTeamId, awayTeamId, videoId) =>
-    api.post('/trajectories', { name, home_team_id: homeTeamId ?? null, away_team_id: awayTeamId ?? null, video_id: videoId ?? null }),
+  create: (name, homeTeamId, awayTeamId, videoId, source = 'manual') =>
+    api.post('/trajectories', { name, home_team_id: homeTeamId ?? null, away_team_id: awayTeamId ?? null, video_id: videoId ?? null, source }),
   getOne: (id) => api.get(`/trajectories/${id}`),
   // Rapport global : toutes les flèches de tous les matchs d'une équipe.
   getTeamReport: (teamId) => api.get(`/trajectories/team/${teamId}`),

@@ -1422,6 +1422,16 @@ kbd, .pk-kbd {
   transform: translateY(-2px);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
 }
+.pk-match-item-dv {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.11) 0%, #11181c 100%);
+  border-color: rgba(20, 184, 166, 0.35);
+  border-left: 4px solid #14b8a6;
+}
+.pk-match-item-dv:hover {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.18) 0%, #162026 100%);
+  border-color: #2dd4bf;
+  border-left-color: #2dd4bf;
+}
 .pk-match-item-head {
   display: flex;
   align-items: flex-start;

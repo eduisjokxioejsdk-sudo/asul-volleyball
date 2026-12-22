@@ -39,7 +39,7 @@ import {
   shotPath,
   svgPointFromEvent,
 } from '../utils/trajectory.js';
-import { Crosshair, Maximize2, Minimize2, Target, Trash, Undo2, X } from './icons';
+import { Crosshair, Maximize2, Minimize2, Play, Target, Trash, Undo2, X } from './icons';
 
 const ZONE_KEYS = Object.keys(ZONE_CELLS);
 const SIDES = ['left', 'right'];
@@ -487,6 +487,7 @@ export default function TrajectoryCourt({
   onRemoveLast,
   onRegroup,
   onDeleteShots,
+  onWatchVideos,
   readOnly = false,
 }) {
   const uid = String(useId() || 'tj').replace(/[^a-zA-Z0-9]/g, '');
@@ -844,6 +845,19 @@ export default function TrajectoryCourt({
             >
               <Trash size={12} />
               Supprimer
+            </button>
+          )}
+          {typeof onWatchVideos === 'function' && countedShots.some((s) => s.timecode != null) && (
+            <button
+              type="button"
+              className="tj-video-sel-btn"
+              onClick={() => onWatchVideos(countedShots.filter((s) => s.timecode != null), player)}
+              title="Voir la ou les vidéos correspondant aux flèches sélectionnées"
+            >
+              <Play size={12} />
+              {countedShots.filter((s) => s.timecode != null).length === 1
+                ? 'Voir la vidéo'
+                : `Voir les vidéos (${countedShots.filter((s) => s.timecode != null).length})`}
             </button>
           )}
           <span className="tj-hint">Compteurs de la sélection :</span>

@@ -23,14 +23,13 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
   const [name, setName] = useState('');
   const [team1, setTeam1] = useState('');
   const [team2, setTeam2] = useState('');
+  const [sessionMode, setSessionMode] = useState('fast_direct');
 
   const load = useCallback(async () => {
     try {
       const [teamsRes, liveRes] = await Promise.all([teamsAPI.getAll(), liveAPI.mine()]);
       setTeams(teamsRes.data?.teams || []);
-      setSessions(
-        (liveRes.data?.sessions || []).filter((session) => session.session_kind === 'fast_direct')
-      );
+      setSessions(liveRes.data?.sessions || []);
       setError('');
     } catch (err) {
       setError(err?.response?.data?.error || 'Impossible de charger les sessions Direct.');
@@ -62,7 +61,7 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
     setError('');
     try {
       const res = await liveAPI.create({
-        mode: 'fast_direct',
+        mode: sessionMode,
         name: name.trim() || `Direct · ${mainName}`,
         team1_name: mainName,
         team2_name: opponent?.name || 'Adversaire',
@@ -71,7 +70,8 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
       });
       const sessionId = res.data?.id || res.data?.session?.id;
       if (!sessionId) throw new Error('Identifiant de session manquant.');
-      navigate(`/fast-direct/${sessionId}`);
+      const kind = res.data?.session_kind || sessionMode;
+      navigate(kind === 'fast_direct' ? `/fast-direct/${sessionId}` : `/live/${sessionId}`);
     } catch (err) {
       setError(err?.response?.data?.error || err?.message || 'Création impossible.');
     } finally {
@@ -130,6 +130,64 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
                   }}
                 >
                   Héberger une nouvelle session Direct sur ce poste
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#d4d4d8', marginBottom: 6 }}>
+                    Mode de saisie du direct
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                      gap: 10,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSessionMode('fast_direct')}
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        background: sessionMode === 'fast_direct' ? 'rgba(200, 161, 101, 0.14)' : '#141418',
+                        border: sessionMode === 'fast_direct' ? '2px solid #c8a165' : '1px solid #3f3f46',
+                        color: '#f4f4f5',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      <span style={{ fontWeight: 800, fontSize: 13.5, color: sessionMode === 'fast_direct' ? '#e8c98f' : '#f4f4f5' }}>
+                        Mode tactile (Stats facile)
+                      </span>
+                      <span style={{ fontSize: 11.5, color: '#a1a1aa', lineHeight: 1.35 }}>
+                        Saisie tactile rapide, distribution passeur, banc en direct et tableaux.
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSessionMode('datavolley')}
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        background: sessionMode === 'datavolley' ? 'rgba(14, 165, 233, 0.14)' : '#141418',
+                        border: sessionMode === 'datavolley' ? '2px solid #38bdf8' : '1px solid #3f3f46',
+                        color: '#f4f4f5',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      <span style={{ fontWeight: 800, fontSize: 13.5, color: sessionMode === 'datavolley' ? '#38bdf8' : '#f4f4f5' }}>
+                        Mode DataVolley (Stats)
+                      </span>
+                      <span style={{ fontSize: 11.5, color: '#a1a1aa', lineHeight: 1.35 }}>
+                        Codage Play-by-Play DataVolley complet, rotations P1–P6, multi-postes et vidéo.
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="pk-direct-form-grid">
@@ -218,15 +276,33 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {activeSessions.map((session) => (
+                {activeSessions.map((session) => {
+                  const isFastDirect = session.session_kind === 'fast_direct';
+                  const sessionPath = isFastDirect ? `/fast-direct/${session.id}` : `/live/${session.id}`;
+                  return (
                   <div
                     key={session.id}
-                    onClick={() => navigate(`/fast-direct/${session.id}`)}
+                    onClick={() => navigate(sessionPath)}
                     className="pk-direct-session-card"
                   >
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 800, color: '#f4f4f5', fontSize: 14 }}>
-                        {session.name}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 800, color: '#f4f4f5', fontSize: 14 }}>
+                          {session.name}
+                        </span>
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                            padding: '2px 7px',
+                            background: isFastDirect ? 'rgba(200, 161, 101, 0.14)' : 'rgba(14, 165, 233, 0.14)',
+                            color: isFastDirect ? '#e8c98f' : '#38bdf8',
+                            border: isFastDirect ? '1px solid rgba(200, 161, 101, 0.45)' : '1px solid #0284c7',
+                          }}
+                        >
+                          {isFastDirect ? 'TACTILE' : 'DATAVOLLEY'}
+                        </span>
                       </div>
                       <div style={{ fontSize: 12.5, color: '#a1a1aa', marginTop: 2 }}>
                         {session.team1_name}{' '}
@@ -269,14 +345,15 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
                         className="btn btn-primary btn-sm"
                         onClick={(e) => {
                           e.stopPropagation();
-                          navigate(`/fast-direct/${session.id}`);
+                          navigate(sessionPath);
                         }}
                       >
                         Ouvrir →
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -340,8 +417,7 @@ export default function FastDirectHomePage({ user, onLogout, embedded = false })
             <div>
               <h1 className="pk-mode-header-title">Direct</h1>
               <p className="pk-mode-header-sub">
-                Un seul mode en direct : Match live tactile, Distribution, Banc, Tableaux avancés
-                et Comparatif par poste.
+                Choisissez le Mode tactile (Stats facile) ou le Mode DataVolley (Stats) lors de la création d’un match.
               </p>
             </div>
           </div>

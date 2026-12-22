@@ -37,13 +37,6 @@ const TABS = [
     },
   },
   {
-    key: 'stats-fast-direct',
-    path: '/stats-fast-direct',
-    label: 'Stats facile',
-    hint: 'Stats facile — saisie rapide, stats équipe & joueurs et exports',
-    isActive: (p) => p === '/stats-fast-direct' || p.startsWith('/stats-fast-direct/'),
-  },
-  {
     key: 'multi',
     path: '/datavolley/multi',
     label: 'Multi-Matchs',
@@ -77,7 +70,9 @@ const TABS = [
       p === '/direct' ||
       p.startsWith('/direct/') ||
       p === '/fast-direct' ||
-      p.startsWith('/fast-direct/'),
+      p.startsWith('/fast-direct/') ||
+      p === '/live' ||
+      p.startsWith('/live/'),
   },
   {
     key: 'video-center',

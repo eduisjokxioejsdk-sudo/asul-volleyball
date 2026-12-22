@@ -30,9 +30,9 @@ const VideoCenterPage = lazy(() => import('./pages/VideoCenterPage'));
 const VideoMultiMatchPage = lazy(() => import('./pages/VideoMultiMatchPage'));
 const SharedClipPage = lazy(() => import('./pages/SharedClipPage'));
 const DirectHubPage = lazy(() => import('./pages/DirectHubPage'));
-const StatsFastDirectPage = lazy(() => import('./pages/StatsFastDirectPage'));
 const FastDirectPage = lazy(() => import('./pages/FastDirectPage'));
 const FastDirectJoinPage = lazy(() => import('./pages/FastDirectJoinPage'));
+const LiveDashboard = lazy(() => import('./pages/LiveDashboard'));
 const TeamsPage = lazy(() => import('./pages/TeamsPage'));
 const TrainingPage = lazy(() => import('./pages/TrainingPage'));
 
@@ -325,11 +325,15 @@ function App() {
                 />
                 <Route
                   path="/stats-fast-direct"
-                  element={<AnimatedPage>{requireClub(<StatsFastDirectPage user={user} onLogout={handleLogout} />)}</AnimatedPage>}
+                  element={<Navigate to="/direct" replace />}
                 />
                 <Route
                   path="/fast-direct/:sessionId"
                   element={<AnimatedPage>{requireClub(<FastDirectPage user={user} onLogout={handleLogout} />)}</AnimatedPage>}
+                />
+                <Route
+                  path="/live/:sessionId"
+                  element={<AnimatedPage>{requireClub(<LiveDashboard user={user} onLogout={handleLogout} />)}</AnimatedPage>}
                 />
                 <Route
                   path="/teams"

@@ -614,6 +614,7 @@ export function shotFromRow(row) {
     result: row?.result || OUT_RESULT,
     serve_type: kind === 'serve' ? normalizeServeType(row?.serve_type) : null,
     set_number: row?.set_number ?? null,
+    timecode: row?.timecode != null && Number.isFinite(Number(row.timecode)) ? Number(row.timecode) : null,
   };
 }
 
@@ -629,5 +630,6 @@ export function shotToRow(shot) {
     result: shot.result,
     serve_type: shot.kind === 'serve' ? normalizeServeType(shot.serve_type) : null,
     set_number: shot.set_number ?? null,
+    timecode: shot.timecode != null && Number.isFinite(Number(shot.timecode)) ? Number(shot.timecode) : null,
   };
 }

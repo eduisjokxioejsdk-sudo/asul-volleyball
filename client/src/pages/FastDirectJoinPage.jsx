@@ -45,7 +45,8 @@ export default function FastDirectJoinPage({ user }) {
         const sessionId = res.data?.sessionId;
         if (!sessionId) throw new Error('Session introuvable.');
         if (res.data?.session_kind && res.data.session_kind !== 'fast_direct') {
-          throw new Error('Ce lien correspond à un direct DataVolley, pas à Fast Direct.');
+          navigate(`/live/${sessionId}`, { replace: true });
+          return;
         }
         navigate(`/fast-direct/${sessionId}?view=${role}`, { replace: true });
       })

@@ -8,6 +8,7 @@ const dvCode = require('../datavolleyCode');
 const syncHub = require('../syncHub');
 const { emitCollectionChanged } = require('../socket');
 const { mountSyncRoutes } = require('./sync');
+const { syncTrajectorySheetForVideo } = require('../trajectoryFromActions');
 
 const router = express.Router();
 
@@ -418,6 +419,12 @@ router.post('/:videoId/actions', authenticateToken, (req, res) => {
         reason: 'replace-all',
         clubId: req.clubId,
       });
+      syncTrajectorySheetForVideo(db, videoId, req.clubId, req.user, {
+        emitChanged: () => emitCollectionChanged('trajectories'),
+        triggerSync: (cid) => {
+          if (cid === DEFAULT_CLUB_ID) syncHub.trajectories.syncNow({ reason: 'datavolley' }).catch(() => {});
+        },
+      }).catch((syncErr) => console.warn('Sync fiche trajectoire Stats :', syncErr.message));
       return res.json({
         message: 'Actions saved successfully',
         count: result.count,
@@ -466,6 +473,12 @@ router.post('/:videoId/actions/set/:setNumber', authenticateToken, (req, res) =>
         reason: `replace-set-${setNumber}`,
         clubId: req.clubId,
       });
+      syncTrajectorySheetForVideo(db, videoId, req.clubId, req.user, {
+        emitChanged: () => emitCollectionChanged('trajectories'),
+        triggerSync: (cid) => {
+          if (cid === DEFAULT_CLUB_ID) syncHub.trajectories.syncNow({ reason: 'datavolley-set' }).catch(() => {});
+        },
+      }).catch((syncErr) => console.warn('Sync fiche trajectoire Stats :', syncErr.message));
       return res.json({
         message: 'Actions du set enregistrées',
         count: result.count,
@@ -680,6 +693,12 @@ router.post('/:videoId/finish', authenticateToken, (req, res) => {
         if (req.clubId === DEFAULT_CLUB_ID) {
           syncHub.matches.syncNow({ reason: 'api' }).catch(() => {});
         }
+        syncTrajectorySheetForVideo(db, videoId, req.clubId, req.user, {
+          emitChanged: () => emitCollectionChanged('trajectories'),
+          triggerSync: (cid) => {
+            if (cid === DEFAULT_CLUB_ID) syncHub.trajectories.syncNow({ reason: 'datavolley-finish' }).catch(() => {});
+          },
+        }).catch((syncErr) => console.warn('Sync fiche trajectoire Stats :', syncErr.message));
         emitCollectionChanged('matches');
         db.get('SELECT * FROM volley_matches WHERE video_id = ?', [videoId], (err2, row) => {
           if (err2) return res.status(500).json({ error: 'Database error' });

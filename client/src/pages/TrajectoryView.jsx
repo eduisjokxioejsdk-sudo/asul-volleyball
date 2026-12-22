@@ -20,6 +20,7 @@ import TrajectoryFilter from '../components/TrajectoryFilter';
 import TrajectoryZoneFilter from '../components/TrajectoryZoneFilter';
 import TrajectoryServeTypeFilter from '../components/TrajectoryServeTypeFilter';
 import ShortcutSettings from '../components/ShortcutSettings';
+import SmartVideoPlayer from '../components/SmartVideoPlayer';
 import useKindShortcut from '../hooks/useKindShortcut';
 import { trajectoryAPI } from '../services/api';
 import {
@@ -31,13 +32,15 @@ import {
   normalizeResultForKind,
   regroupShotsToStart,
   removeSelectedShots,
+  resultColor,
+  resultLabel,
   resultsForKind,
   rosterOf,
   shotFromRow,
   shotToRow,
 } from '../utils/trajectory';
 import { formatKeyLabel } from '../utils/shortcuts';
-import { Check, Eye, House, Keyboard, Pencil, Plane, Save, Users } from '../components/icons';
+import { Check, ChevronLeft, ChevronRight, Eye, House, Keyboard, Pencil, Plane, Play, RotateCcw, Save, Users, X } from '../components/icons';
 
 const TEAM_TABS = [
   { side: 'home', label: 'Équipe 1', icon: House },
@@ -64,6 +67,8 @@ export default function TrajectoryView({ user }) {
   const [saving, setSaving] = useState(false);
   const [hasSavedEdit, setHasSavedEdit] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [videoClipModal, setVideoClipModal] = useState(null);
+  const clipPlayerRef = useRef(null);
   // Le bouton « Consulter » clignote cinq secondes à l'ouverture : la fiche
   // s'ouvre désormais en consultation, et non plus en marquage.
   const [blink, setBlink] = useState(true);
@@ -221,6 +226,34 @@ export default function TrajectoryView({ user }) {
     [kindLabel, notify]
   );
 
+  const handleWatchVideos = useCallback(
+    (targetShots, player) => {
+      const list = (targetShots || []).filter((s) => s.timecode != null);
+      if (!list.length) return;
+      setVideoClipModal({ player, shots: list, activeIndex: 0 });
+    },
+    []
+  );
+
+  const activeClipShot = videoClipModal?.shots?.[videoClipModal.activeIndex] || null;
+  const seekClipTo = useCallback((tc) => {
+    const player = clipPlayerRef.current;
+    if (!player || tc == null) return;
+    const target = Math.max(0, Number(tc) - 3);
+    player.currentTime = target;
+    if (typeof player.play === 'function') {
+      player.play()?.catch?.(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeClipShot) return;
+    const timer = setTimeout(() => {
+      seekClipTo(activeClipShot.timecode);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [activeClipShot, seekClipTo]);
+
   // --- Rendu ----------------------------------------------------------------
   if (loading) {
     return (
@@ -260,6 +293,21 @@ export default function TrajectoryView({ user }) {
           <div className="dv-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <PancakeLogo size={18} />
             <strong>{match.name}</strong>
+            {match.source === 'datavolley' && (
+              <span
+                className="pk-mono"
+                style={{
+                  fontSize: 10,
+                  fontWeight: 800,
+                  padding: '2px 7px',
+                  background: 'rgba(20, 184, 166, 0.18)',
+                  color: '#2dd4bf',
+                  border: '1px solid #0d9488',
+                }}
+              >
+                MATCH STATS
+              </span>
+            )}
             <span className="live-status active">Consultation</span>
             <span className="dv-teams">
               <House size={12} /> {teamNameOf('home')}
@@ -393,6 +441,11 @@ export default function TrajectoryView({ user }) {
                     shots={shownShots.filter((s) => Number(s.player_number) === player.number)}
                     onRegroup={(targetShots, newStart) => handleRegroup(player, targetShots, newStart)}
                     onDeleteShots={(targetShots) => handleDeleteSelected(player, targetShots)}
+                    onWatchVideos={
+                      match?.video_id && (match?.video_filename || match?.video_youtube_url)
+                        ? handleWatchVideos
+                        : undefined
+                    }
                     readOnly
                   />
                 ))}
@@ -401,6 +454,142 @@ export default function TrajectoryView({ user }) {
           </motion.div>
         </div>
       </div>
+
+      {/* Lecteur vidéo des flèches sélectionnées */}
+      <AnimatePresence>
+        {videoClipModal && activeClipShot && (
+          <motion.div
+            className="modal-overlay"
+            onClick={() => setVideoClipModal(null)}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <motion.div
+              className="modal"
+              onClick={(event) => event.stopPropagation()}
+              initial={{ opacity: 0, scale: 0.96, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 16 }}
+              transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
+              style={{ maxWidth: 940, width: '95vw', padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <Play size={16} style={{ color: '#2dd4bf' }} />
+                  <h2 style={{ margin: 0, fontSize: 16 }}>
+                    Vidéo — N°{videoClipModal.player?.number} {videoClipModal.player?.name || ''}
+                  </h2>
+                  <span className="pk-mono" style={{ fontSize: 12, color: '#a1a1aa' }}>
+                    Séquence {videoClipModal.activeIndex + 1} / {videoClipModal.shots.length}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setVideoClipModal(null)}
+                  title="Fermer"
+                >
+                  <X size={14} /> Fermer
+                </button>
+              </div>
+
+              <div style={{ background: '#000', borderRadius: 8, overflow: 'hidden', aspectRatio: '16 / 9', width: '100%' }}>
+                <SmartVideoPlayer
+                  ref={clipPlayerRef}
+                  src={match.video_filename ? `/uploads/${match.video_filename}` : undefined}
+                  youtubeUrl={match.video_youtube_url || undefined}
+                  controls
+                  autoPlay
+                  onCanPlay={() => seekClipTo(activeClipShot.timecode)}
+                  style={{ width: '100%', height: '100%' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={videoClipModal.activeIndex === 0}
+                    onClick={() =>
+                      setVideoClipModal((prev) => ({ ...prev, activeIndex: Math.max(0, prev.activeIndex - 1) }))
+                    }
+                  >
+                    <ChevronLeft size={14} /> Précédent
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => seekClipTo(activeClipShot.timecode)}
+                  >
+                    <RotateCcw size={13} /> Rejouer (-3s)
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={videoClipModal.activeIndex >= videoClipModal.shots.length - 1}
+                    onClick={() =>
+                      setVideoClipModal((prev) => ({
+                        ...prev,
+                        activeIndex: Math.min(prev.shots.length - 1, prev.activeIndex + 1),
+                      }))
+                    }
+                  >
+                    Suivant <ChevronRight size={14} />
+                  </button>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span
+                    className="tj-chip"
+                    style={{ borderColor: resultColor(activeClipShot.result), color: resultColor(activeClipShot.result) }}
+                  >
+                    {activeClipShot.kind === 'serve' ? 'Service' : 'Attaque'} · {resultLabel(activeClipShot.result)}
+                  </span>
+                  {activeClipShot.set_number != null && (
+                    <span className="pk-mono" style={{ fontSize: 12, color: '#a1a1aa' }}>
+                      Set {activeClipShot.set_number}
+                    </span>
+                  )}
+                  <span className="pk-mono" style={{ fontSize: 12, color: '#2dd4bf' }}>
+                    {`${Math.floor((activeClipShot.timecode || 0) / 60)}:${String(Math.floor((activeClipShot.timecode || 0) % 60)).padStart(2, '0')}`}
+                  </span>
+                </div>
+              </div>
+
+              {videoClipModal.shots.length > 1 && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', maxHeight: 110, overflowY: 'auto', paddingTop: 4 }}>
+                  {videoClipModal.shots.map((s, idx) => {
+                    const active = idx === videoClipModal.activeIndex;
+                    const mm = Math.floor((s.timecode || 0) / 60);
+                    const ss = String(Math.floor((s.timecode || 0) % 60)).padStart(2, '0');
+                    return (
+                      <button
+                        key={s.id ?? idx}
+                        type="button"
+                        onClick={() => setVideoClipModal((prev) => ({ ...prev, activeIndex: idx }))}
+                        style={{
+                          padding: '4px 10px',
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          borderRadius: 6,
+                          cursor: 'pointer',
+                          background: active ? 'rgba(20, 184, 166, 0.22)' : '#141418',
+                          border: active ? '1px solid #2dd4bf' : '1px solid #2e2e38',
+                          color: active ? '#ccfbf1' : '#d4d4d8',
+                        }}
+                      >
+                        #{idx + 1} · {resultLabel(s.result)} · {mm}:{ss}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Réglage de la touche qui bascule Services ↔ Attaque */}
       <AnimatePresence>

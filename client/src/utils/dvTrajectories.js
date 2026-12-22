@@ -203,6 +203,7 @@ export function actionsToTrajectoryShots(actions, setMap = null) {
     if (kind === 'serve' && result === 'contree') result = 'continuite';
     const key = a.uid ?? a.id ?? a.action_index;
     const setNumber = setMap && key != null ? Number(setMap.get(key)) || null : null;
+    const tc = a.timecode != null && Number.isFinite(Number(a.timecode)) ? Number(a.timecode) : null;
     shots.push({
       team_side: sideOfTeam(a.team),
       player_number: number,
@@ -211,6 +212,7 @@ export function actionsToTrajectoryShots(actions, setMap = null) {
       end: { x: Math.round(t.to.x * 10) / 10, y: Math.round(t.to.y * 10) / 10 },
       result,
       set_number: setNumber,
+      timecode: tc,
     });
   }
   return { shots, skipped };

@@ -1,8 +1,19 @@
 {
-  "version": "3.27.10",
+  "version": "3.27.11",
   "releasedAt": "2026-12-22",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.11",
+      "date": "2026-12-22",
+      "title": "Direct DataVolley intégré et fiches Trajectoires automatiques avec extraits vidéo",
+      "items": [
+        "Mode Direct unifié : choix entre Mode tactile (Stats facile) et Mode DataVolley (Stats) à la création d’une session, avec ouverture directe sur le tableau de bord Live (/live/:sessionId)",
+        "Navigation : suppression de l’onglet séparé Stats facile (redirection de /stats-fast-direct vers /direct) et numérotation du tableau de bord mise à jour",
+        "Trajectoires automatiques : création et synchronisation automatique d’une fiche de trajectoires depuis les actions DataVolley enregistrées (avec badge source et styles dédiés)",
+        "Extraits vidéo depuis Trajectoires : ajout du timecode sur les flèches et bouton « Voir la vidéo » pour ouvrir et enchaîner les extraits correspondants directement depuis le terrain"
+      ]
+    },
     {
       "version": "3.27.10",
       "date": "2026-12-22",

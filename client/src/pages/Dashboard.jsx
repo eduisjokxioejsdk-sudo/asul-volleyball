@@ -23,15 +23,6 @@ const MODES = [
   },
   {
     num: '02',
-    key: 'stats-fast-direct',
-    title: 'Stats facile',
-    desc: 'Saisie rapide en plein écran, fiches équipe et joueurs, grille originale et exports Excel / PDF / CSV instantanés.',
-    cta: 'Ouvrir Stats facile',
-    accent: '#fbbf24',
-    path: '/stats-fast-direct',
-  },
-  {
-    num: '03',
     key: 'multi',
     title: 'Multi-Matchs',
     desc: 'Analysez plusieurs matchs d’un coup : synthèse cumulée, comparaison d’équipes et plan de jeu adverse.',
@@ -40,7 +31,7 @@ const MODES = [
     path: '/datavolley/multi',
   },
   {
-    num: '04',
+    num: '03',
     key: 'distribution',
     title: 'Distribution Passeur',
     desc: 'Sélectionnez plusieurs matchs codés et générez le rapport complet de distribution des passeurs par équipe.',
@@ -49,7 +40,7 @@ const MODES = [
     path: '/distribution',
   },
   {
-    num: '05',
+    num: '04',
     key: 'trajectories',
     title: 'Trajectoires & Radar',
     desc: 'Tracez les impacts de service et d’attaque, liez vos fiches aux vidéos et compilez des bilans par équipe.',
@@ -58,7 +49,7 @@ const MODES = [
     path: '/trajectories',
   },
   {
-    num: '06',
+    num: '05',
     key: 'video',
     title: 'Centre Vidéo',
     desc: 'Consultez toutes les vidéos de match filtrées par équipe, par joueur, par type d’action et par évaluation.',
@@ -67,16 +58,16 @@ const MODES = [
     path: '/video-center',
   },
   {
-    num: '07',
+    num: '06',
     key: 'direct',
     title: 'Direct',
-    desc: 'Un seul mode en direct : saisie tactile Match live, distribution, banc, tableaux avancés et comparatif par poste.',
+    desc: 'Un seul mode en direct : choisissez Mode tactile (Stats facile) ou Mode DataVolley (Stats), avec banc, distribution et tableaux.',
     cta: 'Ouvrir Direct',
     accent: '#e11d48',
     path: '/direct',
   },
   {
-    num: '08',
+    num: '07',
     key: 'training',
     title: 'Académie',
     desc: 'Maîtrisez la syntaxe DataVolley et les fonctionnalités de l’app grâce aux leçons, tutoriels et simulations.',

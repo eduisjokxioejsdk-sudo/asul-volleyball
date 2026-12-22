@@ -126,10 +126,11 @@ router.get('/', authenticateToken, (req, res) => {
 
 // Crée une fiche : nom + 1 ou 2 équipes du club actif.
 router.post('/', authenticateToken, (req, res) => {
-  const { name, home_team_id, away_team_id, video_id } = req.body || {};
+  const { name, home_team_id, away_team_id, video_id, source } = req.body || {};
   const homeId = Number(home_team_id) || null;
   const awayId = Number(away_team_id) || null;
   const videoId = Number(video_id) || null;
+  const sheetSource = source === 'datavolley' ? 'datavolley' : 'manual';
 
   if (!homeId && !awayId) return res.status(400).json({ error: 'Sélectionnez au moins une équipe' });
   if (homeId && awayId && homeId === awayId) {
@@ -152,8 +153,8 @@ router.post('/', authenticateToken, (req, res) => {
       db.run(
         `INSERT INTO trajectory_matches
           (sync_uuid, user_id, club_id, name, home_team_id, away_team_id, home_team_uuid, away_team_uuid,
-           video_id, video_uuid, team1_name, team2_name, created_by, dirty, local_updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+           video_id, video_uuid, team1_name, team2_name, source, created_by, dirty, local_updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
         [
           syncUuid,
           req.user.id,
@@ -167,6 +168,7 @@ router.post('/', authenticateToken, (req, res) => {
           videoUuid || null,
           home?.name || null,
           away?.name || null,
+          sheetSource,
           req.user.email || null,
           now,
         ],
@@ -282,7 +284,14 @@ router.get('/team/:teamId', authenticateToken, (req, res) => {
 router.get('/:id', authenticateToken, (req, res) => {
   const matchId = Number(req.params.id);
   db.get(
-    'SELECT * FROM trajectory_matches WHERE id = ? AND club_id = ? AND COALESCE(deleted, 0) = 0',
+    `SELECT m.*,
+            v.original_name AS video_original_name,
+            v.display_name AS video_display_name,
+            v.filename AS video_filename,
+            v.youtube_url AS video_youtube_url
+       FROM trajectory_matches m
+       LEFT JOIN videos v ON v.id = m.video_id AND v.club_id = m.club_id AND COALESCE(v.deleted, 0) = 0
+      WHERE m.id = ? AND m.club_id = ? AND COALESCE(m.deleted, 0) = 0`,
     [matchId, req.clubId],
     (err, match) => {
       if (err) return res.status(500).json({ error: 'Database error' });
@@ -390,11 +399,12 @@ router.post('/:id/shots', authenticateToken, (req, res) => {
 
           const stmt = db.prepare(
             `INSERT INTO trajectory_shots
-              (match_id, team_side, player_number, kind, start_x, start_y, via_x, via_y, end_x, end_y, result, serve_type, set_number)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              (match_id, team_side, player_number, kind, start_x, start_y, via_x, via_y, end_x, end_y, result, serve_type, set_number, timecode)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           );
 
           shots.forEach((shot) => {
+            const tc = shot.timecode != null && Number.isFinite(Number(shot.timecode)) ? Number(shot.timecode) : null;
             stmt.run(
               matchId,
               shot.team_side,
@@ -408,7 +418,8 @@ router.post('/:id/shots', authenticateToken, (req, res) => {
               Number(shot.end.y),
               shot.result,
               shot.kind === 'serve' ? (shot.serve_type || 'smashed') : null,
-              shot.set_number == null ? null : Number(shot.set_number)
+              shot.set_number == null ? null : Number(shot.set_number),
+              tc
             );
           });
 

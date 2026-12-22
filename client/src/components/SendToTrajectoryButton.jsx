@@ -23,7 +23,8 @@ export default function SendToTrajectoryButton({ actions = [], setMap = null, vi
         name || `${video?.team1_name || 'Domicile'} vs ${video?.team2_name || 'Extérieur'} (DataVolley)`,
         homeId,
         awayId && awayId !== homeId ? awayId : null,
-        video?.id ?? null
+        video?.id ?? null,
+        'datavolley'
       );
       const matchId = created.data?.match?.id ?? created.data?.id;
       if (!matchId) throw new Error('Fiche créée sans identifiant');

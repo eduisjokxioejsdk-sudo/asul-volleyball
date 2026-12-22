@@ -252,16 +252,33 @@ export default function TrajectoryHome() {
       {/* Liste des fiches de trajectoires en cartes carrées spacieuses */}
       {matches.length > 0 ? (
         <div className="pk-cards-list">
-          {matches.map((match) => (
+          {matches.map((match) => {
+            const isStatsSource = match.source === 'datavolley';
+            return (
             <div
               key={match.id}
-              className="pk-match-item"
+              className={`pk-match-item${isStatsSource ? ' pk-match-item-dv' : ''}`}
               onClick={() => navigate(`/trajectories/${match.id}/consult`)}
             >
               <div>
                 <div className="pk-match-item-head">
                   <div className="pk-match-item-title">{match.name}</div>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    {isStatsSource && (
+                      <span
+                        className="pk-mono"
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 800,
+                          padding: '2px 8px',
+                          background: 'rgba(20, 184, 166, 0.18)',
+                          color: '#2dd4bf',
+                          border: '1px solid #0d9488',
+                        }}
+                      >
+                        MATCH STATS
+                      </span>
+                    )}
                     <span
                       className="pk-mono"
                       style={{
@@ -400,7 +417,8 @@ export default function TrajectoryHome() {
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div style={{ padding: 48, textAlign: 'center', color: '#a1a1aa', background: '#141418', border: '1px dashed #3f3f46' }}>

@@ -451,6 +451,7 @@ db.serialize(() => {
     video_uuid TEXT,
     team1_name TEXT,
     team2_name TEXT,
+    source TEXT DEFAULT 'manual',
     status TEXT DEFAULT 'open',
     created_by TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -473,6 +474,7 @@ db.serialize(() => {
     result TEXT NOT NULL,
     serve_type TEXT,
     set_number INTEGER,
+    timecode REAL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (match_id) REFERENCES trajectory_matches(id) ON DELETE CASCADE
   )`);
@@ -488,6 +490,7 @@ db.serialize(() => {
     if (!names.includes('via_x')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN via_x REAL');
     if (!names.includes('via_y')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN via_y REAL');
     if (!names.includes('serve_type')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN serve_type TEXT');
+    if (!names.includes('timecode')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN timecode REAL');
     const runNext = (index) => {
       if (index >= steps.length) return migrationDone();
       db.run(steps[index], (stepErr) => {
@@ -631,6 +634,7 @@ db.serialize(() => {
     if (!names.includes('away_team_uuid')) db.run('ALTER TABLE trajectory_matches ADD COLUMN away_team_uuid TEXT');
     if (!names.includes('video_id')) db.run('ALTER TABLE trajectory_matches ADD COLUMN video_id INTEGER');
     if (!names.includes('video_uuid')) db.run('ALTER TABLE trajectory_matches ADD COLUMN video_uuid TEXT');
+    if (!names.includes('source')) db.run("ALTER TABLE trajectory_matches ADD COLUMN source TEXT DEFAULT 'manual'");
   });
 
   // Colonnes d'UUID d'équipe sur les matchs (codage DataVolley), pour la même
