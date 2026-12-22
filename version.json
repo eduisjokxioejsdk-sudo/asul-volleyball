@@ -1,8 +1,17 @@
 {
-  "version": "3.27.8",
-  "releasedAt": "2026-12-21",
+  "version": "3.27.9",
+  "releasedAt": "2026-12-22",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.9",
+      "date": "2026-12-22",
+      "title": "Mode Stats : import de fichiers vidéo locaux (hors ligne) en plus des liens YouTube",
+      "items": [
+        "Mode Stats : rétablissement de l'import de fichiers vidéo locaux (MP4, MOV, MKV…) pour CAM 1 et CAM 2 lors de la création d'un match ou depuis la fenêtre Vidéos du match, en plus des liens YouTube",
+        "Hors ligne : conservation des fichiers vidéo locaux au démarrage et lecture prioritaire du fichier local/proxy dans le codage, le 2e écran, les playlists et le mode Entraînement"
+      ]
+    },
     {
       "version": "3.27.8",
       "date": "2026-12-21",

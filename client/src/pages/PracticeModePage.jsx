@@ -155,10 +155,19 @@ export default function PracticeModePage({ user, onLogout }) {
     return serverVideos.find((v) => Number(v.id) === Number(activeSession.video_id));
   }, [activeSession, serverVideos]);
 
-  // Lien YouTube de la vidéo de la séance : la bibliothèque des matchs est
-  // désormais 100 % YouTube, identique sur tous les comptes et tous les postes.
+  const videoPlaybackUrl = useMemo(() => {
+    if (!currentServerVideo) return null;
+    if (currentServerVideo.filepath_proxy) {
+      const proxyFilename = currentServerVideo.filepath_proxy.split(/[\\/]/).pop();
+      return videosAPI.getProxyUrl(proxyFilename);
+    }
+    if (currentServerVideo.filename) {
+      return videosAPI.getFileUrl(currentServerVideo.filename);
+    }
+    return null;
+  }, [currentServerVideo]);
   const videoYoutubeUrl = currentServerVideo?.youtube_url || null;
-  const hasSessionVideo = Boolean(extractYouTubeId(videoYoutubeUrl));
+  const hasSessionVideo = Boolean(videoPlaybackUrl || extractYouTubeId(videoYoutubeUrl));
 
 
   // Ouvrir une séance
@@ -1165,6 +1174,7 @@ export default function PracticeModePage({ user, onLogout }) {
                       >
                         <SmartVideoPlayer
                           ref={videoRef}
+                          src={videoPlaybackUrl}
                           youtubeUrl={videoYoutubeUrl}
                           controls
                           style={{ width: '100%', height: 360, background: '#000' }}

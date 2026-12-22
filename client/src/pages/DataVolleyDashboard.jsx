@@ -79,9 +79,11 @@ import {
   House,
   Keyboard,
   ListChecks,
+  Loader,
   MonitorPlay,
   Pencil,
   Plane,
+  RefreshCw,
   RotateCcw,
   RotateCw,
   Settings,
@@ -279,6 +281,13 @@ function DataVolleyDashboard({ user, onLogout }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
 
+  // Préparation d'une version lisible par le navigateur pour les fichiers locaux.
+  // status : 'idle' | 'checking' | 'processing' | 'error'
+  const [playable, setPlayable] = useState({ status: 'idle', reason: null, error: null });
+  const [mediaReady, setMediaReady] = useState(false);
+  const [suspect, setSuspect] = useState(false);
+  const [playableRetry, setPlayableRetry] = useState(0);
+
   // Édition de la séquence complète d'un point
   const [editingRallyUid, setEditingRallyUid] = useState(null); // uid de la 1re action du point, ou 'NEW'
   const [editingSequence, setEditingSequence] = useState('');
@@ -331,9 +340,13 @@ function DataVolleyDashboard({ user, onLogout }) {
   const videoAngle2Ref = useRef(null);
   const [showAngleModal, setShowAngleModal] = useState(false);
   const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [uploadingAngle, setUploadingAngle] = useState(false);
+  const [angleUploadProgress, setAngleUploadProgress] = useState(0);
   const [angleOffsetInput, setAngleOffsetInput] = useState(0);
   const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
   const [youtubeUrlAngle2Input, setYoutubeUrlAngle2Input] = useState('');
+  const [cam1UploadMode, setCam1UploadMode] = useState('youtube');
+  const [cam2UploadMode, setCam2UploadMode] = useState('youtube');
 
   useEffect(() => {
     setupsRef.current = setups;
@@ -537,6 +550,7 @@ function DataVolleyDashboard({ user, onLogout }) {
   // même timecode au lieu de repartir de zéro (voir onLoadedMetadata plus bas).
   const resumeTimeRef = useRef(0);
   const wasPlayingRef = useRef(false);
+  const keepPositionRef = useRef(false);
 
   useEffect(() => { bufferRef.current = buffer; }, [buffer]);
 
@@ -636,13 +650,17 @@ function DataVolleyDashboard({ user, onLogout }) {
 
   const matchFinished = match?.status === 'finished';
 
+  const videoUrl = video?.filename ? videosAPI.getFileUrl(video.filename) : null;
+  const proxyFilename = video?.filepath_proxy ? video.filepath_proxy.split(/[\\/]/).pop() : null;
+  const proxyUrl = proxyFilename ? videosAPI.getProxyUrl(proxyFilename) : null;
+  const playbackUrl = proxyUrl || videoUrl;
   const youtubeUrl = video?.youtube_url || null;
   const youtubeId = extractYouTubeId(youtubeUrl);
-  const hasPrimaryVideo = Boolean(youtubeId);
+  const hasPrimaryVideo = Boolean(playbackUrl || youtubeId);
+  const angle2Url = video?.filename_angle2 ? videosAPI.getFileUrl(video.filename_angle2) : null;
   const angle2YoutubeUrl = video?.youtube_url_angle2 || null;
   const angle2YoutubeId = extractYouTubeId(angle2YoutubeUrl);
-  // La CAM 2 existe dès qu'un lien YouTube est enregistré.
-  const hasAngle2 = Boolean(angle2YoutubeId);
+  const hasAngle2 = Boolean(angle2Url || angle2YoutubeId);
   const angle2Offset = Number(video?.angle2_offset || 0);
 
   useEffect(() => {
@@ -680,10 +698,105 @@ function DataVolleyDashboard({ user, onLogout }) {
   // Un simple changement d'onglet ne touche pas la source YouTube : la
   // position de lecture est conservée.
   useEffect(() => {
+    if (keepPositionRef.current) {
+      keepPositionRef.current = false;
+      return;
+    }
     resumeTimeRef.current = 0;
     wasPlayingRef.current = false;
     setCurrentTime(0);
-  }, [youtubeUrl]);
+  }, [playbackUrl, youtubeUrl]);
+
+  useEffect(() => {
+    setMediaReady(false);
+    setSuspect(false);
+    setPlayable({ status: 'idle', reason: null, error: null });
+  }, [playbackUrl]);
+
+  useEffect(() => {
+    if (!playbackUrl) return undefined;
+    if (mediaReady) {
+      setSuspect(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSuspect(true), 8000);
+    return () => clearTimeout(timer);
+  }, [playbackUrl, mediaReady]);
+
+  useEffect(() => {
+    const videoId = video?.id;
+    const alreadyProcessing = video?.proxy_status === 'processing';
+    if (!videoId || (!suspect && !alreadyProcessing) || proxyUrl) return undefined;
+    let cancelled = false;
+    let timer = null;
+
+    const poll = async () => {
+      let st = null;
+      try {
+        const res = await videosAPI.getPlayableStatus(videoId);
+        st = res.data || {};
+      } catch {
+        if (!cancelled) timer = setTimeout(poll, 3000);
+        return;
+      }
+      if (cancelled) return;
+      if (st.status === 'ready') {
+        setPlayable({ status: 'idle', reason: null, error: null });
+        try {
+          const res = await videosAPI.getOne(videoId);
+          const fresh = res.data?.video;
+          if (fresh) {
+            keepPositionRef.current = true;
+            setVideo(fresh);
+          }
+        } catch {}
+        return;
+      }
+      if (st.status === 'error') {
+        setPlayable({ status: 'error', reason: null, error: st.reason || 'La préparation de la vidéo a échoué.' });
+        return;
+      }
+      if (st.status === 'not_needed') {
+        setPlayable({ status: 'idle', reason: null, error: null });
+        return;
+      }
+      setPlayable({ status: 'processing', reason: st.reason || null, error: null });
+      if (st.status !== 'processing') {
+        try { await videosAPI.preparePlayable(videoId); } catch {}
+      }
+      if (!cancelled) timer = setTimeout(poll, 3000);
+    };
+
+    (async () => {
+      if (suspect && !alreadyProcessing) {
+        setPlayable({ status: 'checking', reason: null, error: null });
+        try {
+          const res = await videosAPI.diagnosePlayable(videoId);
+          const verdict = res.data || {};
+          if (cancelled) return;
+          if (verdict.playable) {
+            setPlayable({ status: 'idle', reason: null, error: null });
+            setSuspect(false);
+            return;
+          }
+          setPlayable({ status: 'processing', reason: verdict.reason || null, error: null });
+        } catch {
+          if (cancelled) return;
+          setPlayable({ status: 'error', reason: null, error: 'Diagnostic impossible : le serveur est-il démarré ?' });
+          return;
+        }
+      }
+      if (!cancelled) poll();
+    })();
+
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [video?.id, video?.proxy_status, proxyUrl, suspect, playableRetry]);
+
+  const retryPlayable = useCallback(() => {
+    setPlayable({ status: 'checking', reason: null, error: null });
+    setSuspect(true);
+    setPlayableRetry((n) => n + 1);
+  }, []);
 
 
   // --- Actions vidéo (raccourcis ou boutons) -------------------------------
@@ -772,13 +885,13 @@ function DataVolleyDashboard({ user, onLogout }) {
     const fromRemote = Date.now() - remoteCmdAtRef.current < 150;
     broadcastSync({
       videoId: id,
-      src: youtubeUrl,
+      src: playbackUrl || youtubeUrl,
       currentTime: fromRemote ? undefined : currentTime,
       playing,
       playbackRate,
       title: `${team1} vs ${team2}`,
     });
-  }, [popoutActive, hasPrimaryVideo, youtubeUrl, id, currentTime, playing, playbackRate, team1, team2, broadcastSync]);
+  }, [popoutActive, hasPrimaryVideo, playbackUrl, youtubeUrl, id, currentTime, playing, playbackRate, team1, team2, broadcastSync]);
 
   // Joueur correspondant au bloc en cours de frappe → mis en avant sur le terrain.
   const bufferPlayer = useMemo(() => {
@@ -1324,20 +1437,45 @@ function DataVolleyDashboard({ user, onLogout }) {
     }
   };
 
+  const handleUploadAngleFile = async (angleNum, file) => {
+    if (!file) return;
+    setUploadingAngle(true);
+    setAngleUploadProgress(0);
+    try {
+      const fd = new FormData();
+      fd.append('video', file);
+      fd.append('angle', String(angleNum));
+      if (angleNum === 2) {
+        fd.append('angle2_offset', String(angleOffsetInput || 0));
+      }
+      const res = await videosAPI.uploadAngle(id, fd, (pct) => setAngleUploadProgress(pct));
+      if (res.data?.video) {
+        setVideo(res.data.video);
+      }
+      if (angleNum === 2 && cameraView === '1') setCameraView('split');
+      notifyEvent(true, `Fichier vidéo CAM ${angleNum} importé pour lecture hors ligne.`);
+    } catch (err) {
+      notifyEvent(false, err?.response?.data?.error || `Impossible d’importer la CAM ${angleNum}.`);
+    } finally {
+      setUploadingAngle(false);
+      setAngleUploadProgress(0);
+    }
+  };
+
   const handleSaveYoutubeUrl = async () => {
     const trimmed = String(youtubeUrlInput || '').trim();
-    if (!trimmed) {
-      notifyEvent(false, 'CAM 1 : un lien YouTube est obligatoire (supprimez le match pour le retirer).');
+    if (!trimmed && !playbackUrl) {
+      notifyEvent(false, 'CAM 1 : indiquez un lien YouTube ou importez un fichier vidéo.');
       return;
     }
-    if (!extractYouTubeId(trimmed)) {
+    if (trimmed && !extractYouTubeId(trimmed)) {
       notifyEvent(false, 'Lien YouTube invalide.');
       return;
     }
     try {
-      const res = await videosAPI.update(id, { youtube_url: trimmed });
+      const res = await videosAPI.update(id, { youtube_url: trimmed || null });
       if (res.data?.video) setVideo(res.data.video);
-      notifyEvent(true, 'Lien YouTube enregistré et synchronisé.');
+      notifyEvent(true, trimmed ? 'Lien YouTube enregistré et synchronisé.' : 'Lien YouTube retiré.');
     } catch (err) {
       notifyEvent(false, err?.response?.data?.error || 'Impossible d’enregistrer le lien YouTube.');
     }
@@ -2960,7 +3098,7 @@ function DataVolleyDashboard({ user, onLogout }) {
               Aucune vidéo ou lien YouTube associé à ce match
             </div>
             <div style={{ fontSize: 11, color: '#a1a1aa', maxWidth: 340 }}>
-              Vous pouvez coder ce match dès maintenant et coller un lien YouTube (répertorié ou non) pour la CAM 1 et, si besoin, la CAM 2.
+              Vous pouvez coder ce match dès maintenant et ajouter un lien YouTube ou un fichier vidéo local (hors ligne) pour la CAM 1 et la CAM 2.
             </div>
             <button
               type="button"
@@ -2974,9 +3112,55 @@ function DataVolleyDashboard({ user, onLogout }) {
 
         {hasPrimaryVideo && cameraView !== '2' && (
           <div style={{ position: 'relative', width: '100%', height: '100%', isolation: 'isolate' }}>
+            {playbackUrl && !mediaReady && playable.status !== 'idle' && (
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  zIndex: 20,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                  padding: 20,
+                  textAlign: 'center',
+                  background: 'rgba(9, 9, 11, 0.93)',
+                }}
+              >
+                {playable.status === 'error' ? (
+                  <AlertTriangle size={26} style={{ color: '#f87171' }} />
+                ) : (
+                  <Loader size={26} style={{ color: '#fbbf24', animation: 'spin 0.8s linear infinite' }} />
+                )}
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#e4e4e7', maxWidth: 540 }}>
+                  {playable.status === 'checking' && 'Analyse de la vidéo…'}
+                  {playable.status === 'processing' && 'Préparation d’une version lisible en cours…'}
+                  {playable.status === 'error' && 'Cette vidéo n’a pas pu être préparée automatiquement'}
+                </div>
+                <div style={{ fontSize: 11, color: '#a1a1aa', maxWidth: 540, lineHeight: 1.6 }}>
+                  {playable.status === 'checking' &&
+                    'La vidéo ne démarre pas. Pancake Stats vérifie pourquoi (conteneur, codec) et lancera la correction si nécessaire.'}
+                  {playable.status === 'processing' && (
+                    <>
+                      {playable.reason || 'Le fichier n’est pas lisible tel quel par le lecteur.'}
+                      <br />
+                      Un remuxage sans perte est en cours : le timecode est strictement conservé, votre codage reste synchronisé.
+                    </>
+                  )}
+                  {playable.status === 'error' && (playable.error || 'La préparation de la vidéo a échoué.')}
+                </div>
+                {playable.status === 'error' && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={retryPlayable}>
+                    <RefreshCw size={12} /> Réessayer
+                  </button>
+                )}
+              </div>
+            )}
             <VideoAnnotationLayer enabled={annotOn} onAnnotationsChange={setAnnotations}>
               <SmartVideoPlayer
                 ref={videoRef}
+                src={playbackUrl}
                 youtubeUrl={youtubeUrl}
                 controls
                 autoPlay
@@ -2998,6 +3182,9 @@ function DataVolleyDashboard({ user, onLogout }) {
                   syncAngle2Video(e.currentTarget.currentTime, false);
                 }}
                 onLoadedMetadata={(e) => {
+                  setMediaReady(true);
+                  setSuspect(false);
+                  setPlayable({ status: 'idle', reason: null, error: null });
                   setVideoDuration(Number(e.currentTarget.duration) || 0);
                   const player = videoRef.current;
                   const t = resumeTimeRef.current;
@@ -3037,9 +3224,9 @@ function DataVolleyDashboard({ user, onLogout }) {
 
         {hasAngle2 && (cameraView === '2' || cameraView === 'split') && (
           <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-            {/* CAM 2 : lien YouTube, même lecteur que la CAM 1. */}
             <SmartVideoPlayer
               ref={videoAngle2Ref}
+              src={angle2Url}
               youtubeUrl={angle2YoutubeUrl}
               controls={cameraView === '2'}
               muted={cameraView === 'split'}
@@ -3181,7 +3368,7 @@ function DataVolleyDashboard({ user, onLogout }) {
           onClick={() =>
             openSecondScreen({
               videoId: id,
-              src: youtubeUrl,
+              src: playbackUrl || youtubeUrl,
               currentTime,
               playing,
               playbackRate,
@@ -4299,37 +4486,75 @@ function DataVolleyDashboard({ user, onLogout }) {
                 <Camera size={18} className="text-amber-500" /> Vidéos du match — CAM 1 &amp; CAM 2
               </h2>
               <p className="dv-hint">
-                Chaque caméra est un lien YouTube (public ou non répertorié) : tous les comptes et tous les postes
-                voient la même vidéo, sans fichier à transférer.
+                Chaque caméra peut utiliser un lien YouTube (partagé) ou un fichier vidéo local (utilisable hors ligne).
+                Si les deux sont présents, le fichier local est prioritaire pour la lecture hors ligne.
               </p>
 
               <div
                 className="form-group"
                 style={{ padding: 10, background: '#09090b', border: '1px solid #27272a', marginBottom: 10 }}
               >
-                <span style={{ fontWeight: 700 }}>CAM 1 — Vue principale</span>
-                <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                  <input
-                    type="url"
-                    placeholder="https://youtu.be/... ou https://www.youtube.com/watch?v=..."
-                    value={youtubeUrlInput}
-                    onChange={(e) => setYoutubeUrlInput(e.target.value)}
-                    style={{ flex: 1 }}
-                  />
-                  <button type="button" className="btn btn-primary btn-sm" onClick={handleSaveYoutubeUrl}>
-                    Enregistrer
-                  </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 700 }}>CAM 1 — Vue principale</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${cam1UploadMode === 'youtube' ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => setCam1UploadMode('youtube')}
+                    >
+                      ▶ YouTube
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${cam1UploadMode === 'file' ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => setCam1UploadMode('file')}
+                    >
+                      📁 Fichier vidéo
+                    </button>
+                  </div>
                 </div>
+                {cam1UploadMode === 'youtube' ? (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <input
+                      type="url"
+                      placeholder="https://youtu.be/... ou https://www.youtube.com/watch?v=..."
+                      value={youtubeUrlInput}
+                      onChange={(e) => setYoutubeUrlInput(e.target.value)}
+                      style={{ flex: 1 }}
+                    />
+                    <button type="button" className="btn btn-primary btn-sm" onClick={handleSaveYoutubeUrl}>
+                      Enregistrer
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ marginTop: 8 }}>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      disabled={uploadingAngle}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleUploadAngleFile(1, f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                )}
                 <span
                   style={{
                     fontSize: 11,
                     fontFamily: 'JetBrains Mono, monospace',
-                    color: youtubeId ? '#ef4444' : '#71717a',
+                    color: playbackUrl || youtubeId ? '#10b981' : '#71717a',
                     display: 'block',
                     marginTop: 6,
                   }}
                 >
-                  {youtubeId ? `✓ Lien YouTube (${youtubeId})` : 'Aucun lien YouTube'}
+                  {[
+                    playbackUrl ? `✓ Fichier local (${video?.original_name || video?.filename})` : null,
+                    youtubeId ? `✓ YouTube (${youtubeId})` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Aucune vidéo'}
                 </span>
               </div>
 
@@ -4337,30 +4562,74 @@ function DataVolleyDashboard({ user, onLogout }) {
                 className="form-group"
                 style={{ padding: 10, background: '#09090b', border: '1px solid #27272a', marginBottom: 10 }}
               >
-                <span style={{ fontWeight: 700 }}>CAM 2 — Second angle (optionnel)</span>
-                <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                  <input
-                    type="url"
-                    placeholder="https://youtu.be/... ou https://www.youtube.com/watch?v=..."
-                    value={youtubeUrlAngle2Input}
-                    onChange={(e) => setYoutubeUrlAngle2Input(e.target.value)}
-                    style={{ flex: 1 }}
-                  />
-                  <button type="button" className="btn btn-primary btn-sm" onClick={handleSaveYoutubeUrlAngle2}>
-                    Enregistrer
-                  </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 700 }}>CAM 2 — Second angle (optionnel)</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${cam2UploadMode === 'youtube' ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => setCam2UploadMode('youtube')}
+                    >
+                      ▶ YouTube
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${cam2UploadMode === 'file' ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => setCam2UploadMode('file')}
+                    >
+                      📁 Fichier vidéo
+                    </button>
+                  </div>
                 </div>
+                {cam2UploadMode === 'youtube' ? (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    <input
+                      type="url"
+                      placeholder="https://youtu.be/... ou https://www.youtube.com/watch?v=..."
+                      value={youtubeUrlAngle2Input}
+                      onChange={(e) => setYoutubeUrlAngle2Input(e.target.value)}
+                      style={{ flex: 1 }}
+                    />
+                    <button type="button" className="btn btn-primary btn-sm" onClick={handleSaveYoutubeUrlAngle2}>
+                      Enregistrer
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ marginTop: 8 }}>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      disabled={uploadingAngle}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleUploadAngleFile(2, f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                )}
                 <span
                   style={{
                     fontSize: 11,
                     fontFamily: 'JetBrains Mono, monospace',
-                    color: angle2YoutubeId ? '#38bdf8' : '#71717a',
+                    color: angle2Url || angle2YoutubeId ? '#38bdf8' : '#71717a',
                     display: 'block',
                     marginTop: 6,
                   }}
                 >
-                  {angle2YoutubeId ? `✓ Lien YouTube (${angle2YoutubeId})` : 'Aucun lien YouTube'}
+                  {[
+                    angle2Url ? `✓ Fichier local (${video?.filename_angle2})` : null,
+                    angle2YoutubeId ? `✓ YouTube (${angle2YoutubeId})` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Aucune vidéo'}
                 </span>
+
+                {uploadingAngle && (
+                  <div style={{ marginTop: 8, fontSize: 11, color: '#fbbf24', fontFamily: 'JetBrains Mono, monospace' }}>
+                    Import du fichier en cours… {angleUploadProgress > 0 ? `${angleUploadProgress}%` : ''}
+                  </div>
+                )}
 
                 <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 11, color: '#a1a1aa' }}>Décalage Cam 2 vs Cam 1 (s) :</span>

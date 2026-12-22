@@ -36,10 +36,21 @@ function normalizeJournee(value) {
 }
 
 /**
- * Bloc d'import d'une caméra : un lien YouTube partagé, visible sur tous les
- * comptes et tous les postes (aucun fichier à transférer).
+ * Bloc d'import d'une caméra : un seul menu par caméra, avec deux options —
+ * lien YouTube partagé (aucun transfert de fichier) ou fichier vidéo local (hors ligne).
  */
-export function CameraUploadBlock({ title, accent, hint, youtubeUrl, onYoutubeUrl, extra }) {
+export function CameraUploadBlock({
+  title,
+  accent,
+  hint,
+  mode,
+  onMode,
+  youtubeUrl,
+  onYoutubeUrl,
+  file,
+  onFile,
+  extra,
+}) {
   return (
     <div
       className="form-group"
@@ -48,35 +59,61 @@ export function CameraUploadBlock({ title, accent, hint, youtubeUrl, onYoutubeUr
       <div
         style={{
           display: 'flex',
+          justifyContent: 'space-between',
           alignItems: 'center',
           gap: 8,
+          flexWrap: 'wrap',
           marginBottom: 8,
         }}
       >
         <span style={{ fontWeight: 700, color: accent }}>{title}</span>
-        <span
-          style={{
-            fontSize: 10,
-            fontWeight: 700,
-            padding: '1px 6px',
-            border: '1px solid #ef4444',
-            color: '#f87171',
-            background: 'rgba(239, 68, 68, 0.12)',
-          }}
-        >
-          ▶ YOUTUBE
-        </span>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${mode === 'youtube' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => onMode('youtube')}
+            title="Coller un lien YouTube (public ou non répertorié)"
+          >
+            ▶ YouTube
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${mode === 'file' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => onMode('file')}
+            title="Importer un fichier vidéo depuis ce PC (utilisable hors ligne)"
+          >
+            📁 Fichier vidéo
+          </button>
+        </div>
       </div>
 
-      <input
-        type="url"
-        className="form-control"
-        placeholder="https://www.youtube.com/watch?v=... ou https://youtu.be/..."
-        value={youtubeUrl}
-        onChange={(e) => onYoutubeUrl(e.target.value)}
-      />
-      {hint && (
-        <span style={{ fontSize: 11, color: '#a1a1aa', display: 'block', marginTop: 4 }}>{hint}</span>
+      {mode === 'youtube' ? (
+        <>
+          <input
+            type="url"
+            className="form-control"
+            placeholder="https://www.youtube.com/watch?v=... ou https://youtu.be/..."
+            value={youtubeUrl}
+            onChange={(e) => onYoutubeUrl(e.target.value)}
+          />
+          {hint && (
+            <span style={{ fontSize: 11, color: '#a1a1aa', display: 'block', marginTop: 4 }}>{hint}</span>
+          )}
+        </>
+      ) : (
+        <>
+          <input
+            type="file"
+            accept="video/*"
+            className="form-control"
+            onChange={(e) => onFile(e.target.files[0] || null)}
+          />
+          <span style={{ fontSize: 11, color: '#a1a1aa', display: 'block', marginTop: 4 }}>
+            {file
+              ? `Fichier sélectionné : ${file.name}`
+              : 'Aucun fichier sélectionné (MP4, MOV, MKV…). Stocké localement pour une utilisation hors ligne.'}
+          </span>
+        </>
       )}
 
       {extra}
@@ -103,12 +140,17 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
 
   const [showUpload, setShowUpload] = useState(false);
   const [uploadFolderId, setUploadFolderId] = useState('');
+  const [cam1Mode, setCam1Mode] = useState('youtube');
+  const [cam2Mode, setCam2Mode] = useState('youtube');
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploadFileAngle2, setUploadFileAngle2] = useState(null);
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [youtubeUrlAngle2, setYoutubeUrlAngle2] = useState('');
   const [angle2Offset, setAngle2Offset] = useState(0);
   const [homeTeamId, setHomeTeamId] = useState('');
   const [awayTeamId, setAwayTeamId] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState('');
 
   const [showQuickTeam, setShowQuickTeam] = useState(false);
@@ -191,19 +233,13 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
       setUploadError('Les deux équipes du match doivent être différentes.');
       return;
     }
-    if (!youtubeUrl.trim()) {
-      setUploadError(
-        'CAM 1 : un lien YouTube est obligatoire. Hébergez la vidéo sur YouTube (public ou non répertorié) puis collez le lien.'
-      );
-      return;
-    }
-    if (!extractYouTubeId(youtubeUrl)) {
+    if (cam1Mode === 'youtube' && youtubeUrl.trim() && !extractYouTubeId(youtubeUrl)) {
       setUploadError(
         'CAM 1 : lien YouTube invalide. Exemple : https://www.youtube.com/watch?v=... ou https://youtu.be/...'
       );
       return;
     }
-    if (youtubeUrlAngle2.trim() && !extractYouTubeId(youtubeUrlAngle2)) {
+    if (cam2Mode === 'youtube' && youtubeUrlAngle2.trim() && !extractYouTubeId(youtubeUrlAngle2)) {
       setUploadError(
         'CAM 2 : lien YouTube invalide. Exemple : https://www.youtube.com/watch?v=... ou https://youtu.be/...'
       );
@@ -214,13 +250,18 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
     const awayTeam = teams.find((t) => String(t.id) === String(awayTeamId));
 
     setUploading(true);
+    setUploadProgress(0);
 
     try {
       const formData = new FormData();
-      // Uniquement des liens YouTube : la bibliothèque est identique sur tous
-      // les comptes et tous les postes.
-      formData.append('youtube_url', youtubeUrl.trim());
-      if (youtubeUrlAngle2.trim()) {
+      if (cam1Mode === 'file' && uploadFile) {
+        formData.append('video', uploadFile);
+      } else if (cam1Mode === 'youtube' && youtubeUrl.trim()) {
+        formData.append('youtube_url', youtubeUrl.trim());
+      }
+      if (cam2Mode === 'file' && uploadFileAngle2) {
+        formData.append('video_angle2', uploadFileAngle2);
+      } else if (cam2Mode === 'youtube' && youtubeUrlAngle2.trim()) {
         formData.append('youtube_url_angle2', youtubeUrlAngle2.trim());
       }
       formData.append('angle2_offset', String(Number(angle2Offset) || 0));
@@ -229,7 +270,7 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
       formData.append('team1_name', homeTeam?.name || 'Équipe 1');
       formData.append('team2_name', awayTeam?.name || 'Équipe 2');
 
-      const uploadRes = await videosAPI.upload(formData);
+      const uploadRes = await videosAPI.upload(formData, (pct) => setUploadProgress(pct));
       const createdId = uploadRes.data?.id;
       let folderWarning = '';
       if (createdId && uploadFolderId) {
@@ -242,10 +283,13 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
         }
       }
       setShowUpload(false);
+      setUploadFile(null);
+      setUploadFileAngle2(null);
       setYoutubeUrl('');
       setYoutubeUrlAngle2('');
       setAngle2Offset(0);
       setUploadFolderId('');
+      setUploadProgress(0);
       if (folderWarning) alert(folderWarning);
       loadAll();
     } catch (err) {
@@ -466,7 +510,7 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
               className="btn btn-primary btn-lg"
               onClick={openUploadModal}
             >
-              <Plus size={15} /> Nouveau match YouTube
+              <Plus size={15} /> Nouveau match
             </button>
           </div>
         </header>
@@ -591,10 +635,10 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
             <p style={{ marginBottom: 16 }}>
               {currentFolder
                 ? 'Revenez au dossier parent et déposez une vidéo sur le nom de ce dossier pour la déplacer ici.'
-                : 'Créez un match avec un lien YouTube (public ou non répertorié) : la vidéo et les statistiques sont visibles sur tous les comptes et tous les postes.'}
+                : 'Créez un match avec un lien YouTube (partagé sur tous les postes) ou un fichier vidéo local (utilisable hors ligne).'}
             </p>
             <button type="button" className="btn btn-primary" onClick={openUploadModal}>
-              + Nouveau match (YouTube)
+              + Nouveau match
             </button>
           </div>
         ) : (
@@ -602,7 +646,8 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
             {displayedVideos.map((video) => {
               const isFinished = finishedMatches.some((m) => m.id === video.id);
               const hasYt = Boolean(extractYouTubeId(video.youtube_url));
-              const hasCam2 = Boolean(extractYouTubeId(video.youtube_url_angle2));
+              const hasLocal = Boolean(video.filename);
+              const hasCam2 = Boolean(extractYouTubeId(video.youtube_url_angle2) || video.filename_angle2);
               return (
                 <div
                   key={video.id}
@@ -710,6 +755,20 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
                   <div className="pk-match-item-foot" onClick={(e) => e.stopPropagation()}>
                     <span className="pk-mono" style={{ fontSize: 11.5, color: '#71717a', display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span>{video.created_at ? new Date(video.created_at).toLocaleDateString('fr-FR') : '—'}</span>
+                      {hasLocal && (
+                        <span
+                          style={{
+                            padding: '1px 6px',
+                            fontSize: 10,
+                            border: '1px solid #c8a165',
+                            color: '#c8a165',
+                            background: 'rgba(200, 161, 101, 0.12)',
+                            fontWeight: 700,
+                          }}
+                        >
+                          📁 HORS LIGNE
+                        </span>
+                      )}
                       {hasYt && (
                         <span
                           style={{
@@ -729,10 +788,16 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
                           padding: '1px 5px',
                           fontSize: 10,
                           border: '1px solid #3f3f46',
-                          color: hasCam2 ? '#38bdf8' : hasYt ? '#10b981' : '#f59e0b',
+                          color: hasCam2 ? '#38bdf8' : hasYt || hasLocal ? '#10b981' : '#f59e0b',
                         }}
                       >
-                        {hasCam2 ? '2 CAMÉRAS YOUTUBE' : hasYt ? 'CAM 1 YOUTUBE' : 'SANS VIDÉO'}
+                        {hasCam2
+                          ? '2 CAMÉRAS'
+                          : hasLocal
+                          ? '1 CAMÉRA LOCALE'
+                          : hasYt
+                          ? 'CAM 1 YOUTUBE'
+                          : 'SANS VIDÉO'}
                       </span>
                     </span>
 
@@ -797,19 +862,28 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
                 <CameraUploadBlock
                   title="1. CAM 1 — Vue principale"
                   accent="#c8a165"
-                  hint="Hébergez la vidéo sur YouTube en mode « Non répertorié » : tous les comptes et tous les postes la voient, sans transfert de fichier."
+                  hint="Lien YouTube (partagé sur tous les postes) ou fichier vidéo local (utilisable hors ligne)."
+                  mode={cam1Mode}
+                  onMode={setCam1Mode}
                   youtubeUrl={youtubeUrl}
                   onYoutubeUrl={setYoutubeUrl}
+                  file={uploadFile}
+                  onFile={setUploadFile}
                 />
 
                 <CameraUploadBlock
                   title="2. CAM 2 — Second angle synchronisé (optionnel)"
                   accent="#38bdf8"
-                  hint="Même principe pour le second angle : un lien YouTube (public ou non répertorié)."
+                  hint="Même choix pour le second angle : lien YouTube ou fichier vidéo local."
+                  mode={cam2Mode}
+                  onMode={setCam2Mode}
                   youtubeUrl={youtubeUrlAngle2}
                   onYoutubeUrl={setYoutubeUrlAngle2}
+                  file={uploadFileAngle2}
+                  onFile={setUploadFileAngle2}
                   extra={
-                    youtubeUrlAngle2.trim() ? (
+                    (cam2Mode === 'file' && uploadFileAngle2) ||
+                    (cam2Mode === 'youtube' && youtubeUrlAngle2.trim()) ? (
                       <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
                         <span style={{ fontSize: 11, color: '#a1a1aa' }}>Décalage CAM 2 vs CAM 1 (en secondes) :</span>
                         <input
@@ -937,8 +1011,15 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
 
                 {uploading && (
                   <div style={{ marginBottom: 16, marginTop: 12 }}>
+                    {uploadProgress > 0 && (
+                      <div style={{ height: 8, background: '#27272a', overflow: 'hidden', marginBottom: 4 }}>
+                        <div style={{ height: '100%', width: `${uploadProgress}%`, background: '#c8a165' }} />
+                      </div>
+                    )}
                     <span className="pk-mono" style={{ fontSize: 12, color: '#a1a1aa', display: 'block' }}>
-                      Enregistrement du match en cours…
+                      {uploadProgress > 0
+                        ? `Enregistrement en cours : ${uploadProgress}%`
+                        : 'Enregistrement du match en cours…'}
                     </span>
                   </div>
                 )}
@@ -950,9 +1031,16 @@ export default function DataVolleyMatchesPage({ user, onLogout }) {
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={uploading || !homeTeamId || !awayTeamId || !youtubeUrl.trim()}
+                    disabled={uploading || !homeTeamId || !awayTeamId}
                   >
-                    {uploading ? 'Enregistrement...' : 'Créer et partager le match'}
+                    {uploading
+                      ? 'Enregistrement...'
+                      : (cam1Mode === 'file' && uploadFile) ||
+                        (cam2Mode === 'file' && uploadFileAngle2) ||
+                        (cam1Mode === 'youtube' && youtubeUrl.trim()) ||
+                        (cam2Mode === 'youtube' && youtubeUrlAngle2.trim())
+                      ? 'Créer le match'
+                      : 'Créer le match (vidéo après coup)'}
                   </button>
                 </div>
               </form>

@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronsLeft, ChevronsRight, Clock, Pause, Play, Repeat, Trash } from './icons';
-import { playlistsAPI } from '../services/api';
+import { playlistsAPI, videosAPI } from '../services/api';
 import { formatTimecode, getAdaptiveMargins } from '../utils/datavolley';
 import SmartVideoPlayer from './SmartVideoPlayer';
 import { extractYouTubeId } from '../utils/youtube';
@@ -282,9 +282,12 @@ export default function PlaylistManagerModal({
 
   const items = selectedPlaylist?.items || [];
   const activeClip = items[activeClipIndex] || null;
-  // Les clips sont lus depuis YouTube : plus aucun fichier vidéo local.
+  const activeClipProxy = activeClip?.filepath_proxy
+    ? videosAPI.getProxyUrl(activeClip.filepath_proxy.split(/[\\/]/).pop())
+    : null;
+  const activeClipUrl = activeClipProxy || (activeClip?.filename ? videosAPI.getFileUrl(activeClip.filename) : null);
   const activeClipYt = activeClip?.youtube_url || null;
-  const hasPlayableClip = Boolean(extractYouTubeId(activeClipYt));
+  const hasPlayableClip = Boolean(activeClipUrl || extractYouTubeId(activeClipYt));
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -358,7 +361,8 @@ export default function PlaylistManagerModal({
               <div style={{ marginBottom: 14 }}>
                 <SmartVideoPlayer
                   ref={clipPlayerRef}
-                  key={`${activeClip.id}-${activeClip.video_id}-${activeClipYt || ''}`}
+                  key={`${activeClip.id}-${activeClip.video_id}-${activeClipYt || activeClipUrl || ''}`}
+                  src={activeClipUrl}
                   youtubeUrl={activeClipYt}
                   controls
                   autoPlay

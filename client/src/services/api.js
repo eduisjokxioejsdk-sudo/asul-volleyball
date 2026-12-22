@@ -51,18 +51,43 @@ export const academyAPI = {
   saveProgress: (progress) => api.put('/academy/progress', { progress }),
 };
 
-// Videos API — une vidéo de match est toujours un lien YouTube (public ou non
-// répertorié) : la bibliothèque est identique sur tous les comptes et postes.
+// Videos API — lien YouTube partagé OU fichier vidéo local (hors ligne).
 export const videosAPI = {
   getAll: () => api.get('/videos'),
   getOne: (id) => api.get(`/videos/${id}`),
-  upload: (formData) =>
+  upload: (formData, onProgress) =>
     api.post('/videos/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
       timeout: 0,
+      onUploadProgress: (progressEvent) => {
+        if (onProgress && progressEvent.total) {
+          const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+          onProgress(percent);
+        }
+      },
     }),
   update: (id, data) => api.patch(`/videos/${id}`, data),
+  uploadAngle: (id, formData, onProgress) =>
+    api.post(`/videos/${id}/upload-angle`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+      timeout: 0,
+      onUploadProgress: (progressEvent) => {
+        if (onProgress && progressEvent.total) {
+          const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+          onProgress(percent);
+        }
+      },
+    }),
   delete: (id) => api.delete(`/videos/${id}`),
+  getFileUrl: (filename) => `${API_BASE}/videos/file/${filename}`,
+  getProxyUrl: (filename) => `${API_BASE}/videos/proxy/${filename}`,
+  diagnosePlayable: (videoId) => api.post(`/videos/${videoId}/playable/diagnose`),
+  getPlayableStatus: (videoId) => api.get(`/videos/${videoId}/playable/status`),
+  preparePlayable: (videoId, force = false) => api.post(`/videos/${videoId}/playable`, { force }),
   purgeLocal: () => api.post('/videos/purge-local'),
 
   addToFolder: (videoId, folderId) => api.post(`/videos/${videoId}/folders`, { folder_id: folderId }),

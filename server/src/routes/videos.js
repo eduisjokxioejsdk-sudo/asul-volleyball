@@ -159,24 +159,37 @@ function preparePlayableVideo(videoId, { force = false } = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Import d'une vidéo de match : uniquement un lien YouTube.
-//
-// Tous les comptes et tous les postes doivent voir exactement la même
-// bibliothèque : un fichier vidéo posé sur un PC n'est pas partageable et n'est
-// donc plus accepté (ni à la création du match, ni après coup pour une caméra).
+// Import d'une vidéo de match : lien YouTube partagé OU fichier vidéo local
+// (utilisable hors ligne dans le mode Stats).
 // ---------------------------------------------------------------------------
 
-const rejectLocalFile = (req, file, cb) =>
-  cb(
-    new Error(
-      'Les vidéos locales ne sont plus prises en charge : hébergez la vidéo sur YouTube et collez son lien (public ou non répertorié).'
-    )
-  );
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, uploadsDir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '');
+    const uniqueName = `${uuidv4()}${ext}`;
+    cb(null, uniqueName);
+  },
+});
+
+const ALLOWED_VIDEO_EXTENSIONS = ['.mp4', '.mpeg', '.mpg', '.mov', '.avi', '.mkv', '.webm', '.m4v'];
 
 const upload = multer({
-  storage: multer.memoryStorage(),
-  fileFilter: rejectLocalFile,
-  limits: { fileSize: 1024 * 1024 },
+  storage,
+  fileFilter: (req, file, cb) => {
+    const allowedMimes = ['video/mp4', 'video/mpeg', 'video/quicktime', 'video/x-msvideo', 'video/x-matroska', 'video/webm'];
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const okMime = allowedMimes.includes(file.mimetype);
+    const okExt = ALLOWED_VIDEO_EXTENSIONS.includes(ext);
+    if (okMime || okExt) {
+      cb(null, true);
+    } else {
+      cb(new Error(`Format vidéo non pris en charge : ${ext || file.mimetype}. Formats acceptés : mp4, mpeg, mov, avi, mkv, webm, m4v.`));
+    }
+  },
+  limits: { fileSize: 100 * 1024 * 1024 * 1024 },
 });
 
 /** Vrai si la valeur ressemble à un lien YouTube (ou à un ID brut de 11 caractères). */
@@ -187,8 +200,8 @@ function isYouTubeLink(value) {
   return /(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(raw);
 }
 
-// Crée un match à partir d'un lien YouTube pour la CAM 1 (obligatoire) et,
-// éventuellement, un second lien pour la CAM 2.
+// Crée un match à partir d'un lien YouTube et/ou d'un fichier vidéo local
+// (CAM 1 et éventuellement CAM 2), ou sans vidéo pour le coder plus tard.
 router.post('/upload', authenticateToken, (req, res) => {
   upload.fields([
     { name: 'video', maxCount: 1 },
@@ -197,6 +210,9 @@ router.post('/upload', authenticateToken, (req, res) => {
     if (err) {
       return res.status(400).json({ error: err.message });
     }
+
+    const file1 = req.files?.video?.[0] || null;
+    const file2 = req.files?.video_angle2?.[0] || null;
 
     const team1_name = req.body.team1_name || 'Équipe 1';
     const team2_name = req.body.team2_name || 'Équipe 2';
@@ -210,13 +226,7 @@ router.post('/upload', authenticateToken, (req, res) => {
     const away_team_id = req.body.away_team_id ? Number(req.body.away_team_id) : null;
     const angle2_offset = req.body.angle2_offset ? Number(req.body.angle2_offset) : 0;
 
-    if (!youtube_url) {
-      return res.status(400).json({
-        error:
-          'CAM 1 : un lien YouTube est obligatoire. Hébergez la vidéo sur YouTube (public ou non répertorié) puis collez le lien.',
-      });
-    }
-    if (!isYouTubeLink(youtube_url)) {
+    if (youtube_url && !isYouTubeLink(youtube_url)) {
       return res.status(400).json({
         error: 'CAM 1 : lien YouTube invalide. Exemple : https://www.youtube.com/watch?v=... ou https://youtu.be/...',
       });
@@ -227,10 +237,12 @@ router.post('/upload', authenticateToken, (req, res) => {
       });
     }
 
-    // Plus aucun fichier local : le nom affiché et l'identité du match viennent
-    // du libellé saisi (équipes + journée).
-    const original_name = display_name;
-    const status = 'uploaded';
+    const filename = file1 ? file1.filename : '';
+    const original_name = file1 ? file1.originalname : display_name;
+    const filepath = file1 ? file1.path : '';
+    const filename_angle2 = file2 ? file2.filename : null;
+    const filepath_angle2 = file2 ? file2.path : null;
+    const status = file1 || youtube_url ? 'uploaded' : 'pending_video';
     const nowIso = new Date().toISOString();
     const videoSyncUuid = uuidv4();
 
@@ -262,15 +274,19 @@ router.post('/upload', authenticateToken, (req, res) => {
           filename_angle2, filepath_angle2, angle2_offset,
           team1_name, team2_name, home_team_id, away_team_id, home_team_uuid, away_team_uuid,
           status, sync_uuid, dirty, deleted, local_updated_at
-        ) VALUES (?, ?, '', ?, ?, ?, ?, ?, '', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?)`,
         [
           req.user.id,
           req.clubId,
+          filename,
           original_name,
           display_name,
           journee,
           youtube_url,
           youtube_url_angle2,
+          filepath,
+          filename_angle2,
+          filepath_angle2,
           angle2_offset,
           team1_name,
           team2_name,
@@ -288,6 +304,9 @@ router.post('/upload', authenticateToken, (req, res) => {
           }
 
           const videoId = this.lastID;
+          if (file1) {
+            preparePlayableVideo(videoId).catch(() => {});
+          }
 
           db.run(
             `INSERT INTO volley_matches
@@ -316,15 +335,15 @@ router.post('/upload', authenticateToken, (req, res) => {
             sync_uuid: videoSyncUuid,
             user_id: req.user.id,
             club_id: req.clubId,
-            filename: '',
+            filename,
             original_name,
             display_name,
             journee,
             youtube_url,
             youtube_url_angle2,
-            filepath: '',
-            filename_angle2: null,
-            filepath_angle2: null,
+            filepath,
+            filename_angle2,
+            filepath_angle2,
             angle2_offset,
             team1_name,
             team2_name,
@@ -339,12 +358,77 @@ router.post('/upload', authenticateToken, (req, res) => {
   });
 });
 
-// Import d'un angle après coup : supprimé (les fichiers locaux ne sont plus
-// acceptés). Un lien YouTube se règle depuis la fenêtre « Vidéos du match ».
+// Import ou remplacement d'un fichier vidéo local pour CAM 1 ou CAM 2 après coup
 router.post('/:id/upload-angle', authenticateToken, (req, res) => {
-  res.status(410).json({
-    error:
-      'Import de fichier vidéo supprimé : collez un lien YouTube pour la CAM 1 ou la CAM 2 dans « Vidéos du match ».',
+  upload.single('video')(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'Aucun fichier vidéo fourni.' });
+    }
+    const angle = String(req.body.angle || '2') === '1' ? 1 : 2;
+    db.get(
+      'SELECT * FROM videos WHERE id = ? AND club_id = ? AND COALESCE(deleted, 0) = 0',
+      [req.params.id, req.clubId],
+      (dbErr, video) => {
+        if (dbErr) {
+          fs.remove(req.file.path).catch(() => {});
+          return res.status(500).json({ error: 'Database error' });
+        }
+        if (!video) {
+          fs.remove(req.file.path).catch(() => {});
+          return res.status(404).json({ error: 'Video not found' });
+        }
+
+        const nowIso = new Date().toISOString();
+        if (angle === 1) {
+          if (video.filepath && video.filepath !== req.file.path) fs.remove(video.filepath).catch(() => {});
+          if (video.filepath_proxy) fs.remove(video.filepath_proxy).catch(() => {});
+          db.run(
+            `UPDATE videos
+                SET filename = ?, original_name = ?, filepath = ?,
+                    filepath_proxy = NULL, proxy_status = NULL, proxy_error = NULL,
+                    status = 'uploaded', dirty = 1, local_updated_at = ?
+              WHERE id = ? AND club_id = ?`,
+            [req.file.filename, req.file.originalname || video.original_name, req.file.path, nowIso, video.id, req.clubId],
+            (upErr) => {
+              if (upErr) return res.status(500).json({ error: 'Failed to update CAM 1' });
+              preparePlayableVideo(video.id).catch(() => {});
+              if (req.clubId === DEFAULT_CLUB_ID) {
+                syncHub.videos.syncNow({ reason: 'upload-angle' }).catch(() => {});
+              }
+              db.get('SELECT * FROM videos WHERE id = ?', [video.id], (e2, updated) => {
+                emitCollectionChanged('videos');
+                res.json({ video: updated });
+              });
+            }
+          );
+        } else {
+          if (video.filepath_angle2 && video.filepath_angle2 !== req.file.path) {
+            fs.remove(video.filepath_angle2).catch(() => {});
+          }
+          const offset = req.body.angle2_offset !== undefined ? Number(req.body.angle2_offset) || 0 : Number(video.angle2_offset || 0);
+          db.run(
+            `UPDATE videos
+                SET filename_angle2 = ?, filepath_angle2 = ?, angle2_offset = ?,
+                    dirty = 1, local_updated_at = ?
+              WHERE id = ? AND club_id = ?`,
+            [req.file.filename, req.file.path, offset, nowIso, video.id, req.clubId],
+            (upErr) => {
+              if (upErr) return res.status(500).json({ error: 'Failed to update CAM 2' });
+              if (req.clubId === DEFAULT_CLUB_ID) {
+                syncHub.videos.syncNow({ reason: 'upload-angle' }).catch(() => {});
+              }
+              db.get('SELECT * FROM videos WHERE id = ?', [video.id], (e2, updated) => {
+                emitCollectionChanged('videos');
+                res.json({ video: updated });
+              });
+            }
+          );
+        }
+      }
+    );
   });
 });
 
@@ -360,7 +444,7 @@ router.post('/purge-local', authenticateToken, (req, res) => {
     .catch((err) => res.status(500).json({ error: err.message || 'Nettoyage impossible.' }));
 });
 
-// Get all videos du club actif (uniquement les matchs YouTube)
+// Get all videos du club actif (YouTube et/ou fichiers locaux)
 router.get('/', authenticateToken, (req, res) => {
   db.all(
     `SELECT v.*,
@@ -371,7 +455,6 @@ router.get('/', authenticateToken, (req, res) => {
        FROM videos v
       WHERE v.club_id = ?
         AND COALESCE(v.deleted, 0) = 0
-        AND TRIM(COALESCE(v.youtube_url, '')) <> ''
       ORDER BY v.created_at DESC, v.id DESC`,
     [req.clubId],
     (err, rows) => {
@@ -387,8 +470,7 @@ router.get('/', authenticateToken, (req, res) => {
 router.get('/:id', authenticateToken, (req, res) => {
   db.get(
     `SELECT * FROM videos
-      WHERE id = ? AND club_id = ? AND COALESCE(deleted, 0) = 0
-        AND TRIM(COALESCE(youtube_url, '')) <> ''`,
+      WHERE id = ? AND club_id = ? AND COALESCE(deleted, 0) = 0`,
     [req.params.id, req.clubId],
     (err, video) => {
       if (err) {
@@ -567,23 +649,14 @@ router.patch('/:id', authenticateToken, (req, res) => {
       }
       if (youtube_url !== undefined) {
         const cleanYt = youtube_url ? String(youtube_url).trim() || null : null;
-        // La CAM 1 est la source du match : elle ne peut pas être vidée (sinon
-        // le match disparaîtrait de la bibliothèque partagée). Pour supprimer
-        // le match, utilisez la suppression.
-        if (!cleanYt) {
-          return res.status(400).json({
-            error:
-              'CAM 1 : un lien YouTube est obligatoire. Pour retirer ce match de la bibliothèque, supprimez-le.',
-          });
-        }
-        if (!isYouTubeLink(cleanYt)) {
+        if (cleanYt && !isYouTubeLink(cleanYt)) {
           return res.status(400).json({
             error: 'CAM 1 : lien YouTube invalide. Exemple : https://www.youtube.com/watch?v=... ou https://youtu.be/...',
           });
         }
         updates.push('youtube_url = ?');
         values.push(cleanYt);
-        if (video.status === 'pending_video' && status === undefined) {
+        if (cleanYt && video.status === 'pending_video' && status === undefined) {
           updates.push("status = 'uploaded'");
         }
       }
@@ -742,7 +815,6 @@ router.get('/folders/all', authenticateToken, (req, res) => {
      LEFT JOIN videos v ON v.id = vf.video_id
        AND v.club_id = f.club_id
        AND COALESCE(v.deleted, 0) = 0
-       AND TRIM(COALESCE(v.youtube_url, '')) <> ''
      WHERE f.club_id = ?
      GROUP BY f.id
      ORDER BY f.name ASC`,
@@ -767,7 +839,6 @@ router.get('/folders/:id/videos', authenticateToken, (req, res) => {
         `SELECT v.* FROM videos v
          INNER JOIN video_folders vf ON v.id = vf.video_id
          WHERE vf.folder_id = ? AND v.club_id = ? AND COALESCE(v.deleted, 0) = 0
-           AND TRIM(COALESCE(v.youtube_url, '')) <> ''
          ORDER BY v.created_at DESC`,
         [req.params.id, req.clubId],
         (vErr, videos) => {
