@@ -22,19 +22,28 @@ let versionInfo = null;
 
 function readVersionInfo() {
   if (versionInfo) return versionInfo;
-  try {
-    const raw = fs.readFileSync(path.join(__dirname, '..', 'version.json'), 'utf8');
-    const parsed = JSON.parse(raw);
-    versionInfo = {
-      appVersion: parsed.version || null,
-      releasedAt: parsed.releasedAt || null,
-      downloadUrl: parsed.downloadUrl || null,
-      notes: Array.isArray(parsed.notes) ? parsed.notes : [],
-    };
-  } catch (err) {
-    // Fichier absent ou illisible : on n'empêche pas l'application de tourner.
-    versionInfo = { appVersion: null, releasedAt: null, downloadUrl: null, notes: [] };
+  const candidates = [
+    path.join(__dirname, '..', 'version.json'),
+    path.join(__dirname, 'version.json'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const raw = fs.readFileSync(candidate, 'utf8');
+      const parsed = JSON.parse(raw);
+      versionInfo = {
+        appVersion: parsed.version || null,
+        releasedAt: parsed.releasedAt || null,
+        downloadUrl: parsed.downloadUrl || null,
+        notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+      };
+      return versionInfo;
+    } catch (err) {
+      // On essaie l'emplacement suivant
+    }
   }
+  // Fichier absent ou illisible : on n'empêche pas l'application de tourner.
+  versionInfo = { appVersion: null, releasedAt: null, downloadUrl: null, notes: [] };
   return versionInfo;
 }
 

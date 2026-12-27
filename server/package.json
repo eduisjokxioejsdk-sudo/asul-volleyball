@@ -1,6 +1,6 @@
 {
   "name": "asul-server",
-  "version": "3.27.16",
+  "version": "3.28.0",
   "scripts": {
     "dev": "node src/index.js",
     "start": "node src/index.js",

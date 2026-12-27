@@ -4,5 +4,6 @@ dist/
 resources/ffmpeg/
 resources/client/
 resources/server/
+resources/server-bundle/
 resources/sync.json
 *.log

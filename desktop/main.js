@@ -320,11 +320,23 @@ function startServer(port) {
   });
 }
 
-function stopServer() {
+function stopServer({ forceTree = false } = {}) {
   if (!serverProcess) return;
   const child = serverProcess;
+  const pid = child.pid;
   serverProcess = null;
   intentionalStop = true;
+  if (forceTree && process.platform === 'win32' && pid) {
+    try {
+      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      return;
+    } catch (err) {
+      /* processus déjà arrêté : fallback sur child.kill() */
+    }
+  }
   try {
     child.kill();
   } catch (err) {
@@ -362,6 +374,7 @@ const UPDATE_FEED = String(process.env.ASUL_UPDATE_FEED || '').trim();
 
 let updateStatus = { status: 'idle', version: null, percent: 0, error: null };
 let updateTimer = null;
+let manualUpdateCheck = false;
 
 function sendUpdateEvent(type, payload = {}) {
   const event = { type, ...payload };
@@ -408,6 +421,15 @@ function setUpAutoUpdater() {
   updater.on('update-not-available', () => {
     updateStatus = { ...updateStatus, status: 'up-to-date' };
     sendUpdateEvent('not-available', { version: app.getVersion() });
+    if (manualUpdateCheck) {
+      manualUpdateCheck = false;
+      dialog.showMessageBox(mainWindow || undefined, {
+        type: 'info',
+        title: 'Mise à jour Pancake Stats',
+        message: 'Pancake Stats est à jour.',
+        detail: `Vous utilisez déjà la dernière version (${app.getVersion()}).`,
+      });
+    }
   });
 
   updater.on('download-progress', (progress) => {
@@ -417,31 +439,39 @@ function setUpAutoUpdater() {
 
   updater.on('update-downloaded', (info) => {
     updateStatus = { status: 'downloaded', version: info?.version || null, percent: 100, error: null };
-    appendLog(`Mise à jour ${info?.version} téléchargée`);
+    appendLog(`Mise à jour ${info?.version} téléchargée en arrière-plan (sera appliquée à la fermeture)`);
     sendUpdateEvent('downloaded', { version: info?.version || null });
-    promptInstall(info?.version);
+    // Aucune popup bloquante en utilisation normale : l'application s'actualisera
+    // silencieusement à la fermeture (autoInstallOnAppQuit). On n'affiche une boîte
+    // que si l'utilisateur a cliqué explicitement sur « Aide → Rechercher une mise à jour… ».
+    if (manualUpdateCheck) {
+      manualUpdateCheck = false;
+      promptInstall(info?.version);
+    }
   });
 
   updater.on('error', (err) => {
+    manualUpdateCheck = false;
     updateStatus = { status: 'error', version: null, percent: 0, error: err?.message || String(err) };
     appendLog(`Échec de la mise à jour : ${updateStatus.error}`);
     sendUpdateEvent('error', { message: updateStatus.error });
   });
 }
 
-/** Propose d'installer la mise à jour qui vient d'être téléchargée. */
+/** Propose d'installer la mise à jour suite à une recherche manuelle depuis le menu Aide. */
 function promptInstall(version) {
   const answer = dialog.showMessageBoxSync(mainWindow || undefined, {
     type: 'question',
-    buttons: ['Redémarrer et installer', 'Plus tard'],
+    buttons: ['Appliquer à la fermeture (recommandé)', 'Redémarrer maintenant'],
     defaultId: 0,
-    cancelId: 1,
+    cancelId: 0,
     title: 'Mise à jour Pancake Stats',
-    message: `La version ${version || ''} est prête.`,
+    message: `La version ${version || ''} est téléchargée.`,
     detail:
-      'Pancake Stats va redémarrer pour installer la mise à jour. Vos données, vos vidéos et vos comptes sont conservés.',
+      'Elle s’installera automatiquement en quelques secondes lorsque vous fermerez Pancake Stats, ' +
+      'et sera active dès le prochain démarrage.',
   });
-  if (answer === 0) installUpdate();
+  if (answer === 1) installUpdate();
 }
 
 /** Recherche une mise à jour (manual = demandé depuis le menu « Aide »). */
@@ -460,20 +490,29 @@ function checkForUpdates(manual = false) {
     }
     return;
   }
+  if (manual) {
+    if (updateStatus.status === 'downloaded') {
+      promptInstall(updateStatus.version);
+      return;
+    }
+    manualUpdateCheck = true;
+  }
   updater.checkForUpdates().catch((err) => {
+    manualUpdateCheck = false;
     updateStatus = { status: 'error', version: null, percent: 0, error: err?.message || String(err) };
     appendLog(`Recherche de mise à jour impossible : ${updateStatus.error}`);
     sendUpdateEvent('error', { message: updateStatus.error });
   });
 }
 
-/** Ferme ASUL puis installe la mise à jour déjà téléchargée. */
+/** Ferme ASUL puis installe silencieusement la mise à jour déjà téléchargée. */
 function installUpdate() {
   const updater = requireAutoUpdater();
   if (!updater) return;
   quitting = true;
-  stopServer();
-  setImmediate(() => updater.quitAndInstall(false, true));
+  stopServer({ forceTree: true });
+  // isSilent = true : installation silencieuse ultra-rapide sans assistant NSIS bloquant.
+  setImmediate(() => updater.quitAndInstall(true, true));
 }
 
 /** Contrôle différé puis périodique (jamais pendant l'ouverture). */
@@ -680,12 +719,14 @@ async function boot(options = {}) {
 // Données : dossier, sauvegarde ZIP, restauration
 // ---------------------------------------------------------------------------
 
-/** Charge un module depuis les dépendances embarquées du serveur. */
+/** Charge un module depuis le bundle serveur embarqué (ou node_modules en développement). */
 function requireFromServer(moduleName) {
-  const base = app.isPackaged
-    ? path.join(process.resourcesPath, 'server', 'node_modules')
-    : path.join(__dirname, '..', 'server', 'node_modules');
-  return require(path.join(base, moduleName));
+  if (app.isPackaged) {
+    const bundled = path.join(process.resourcesPath, 'server', `${moduleName}.js`);
+    if (fs.existsSync(bundled)) return require(bundled);
+    return require(path.join(process.resourcesPath, 'server', 'node_modules', moduleName));
+  }
+  return require(path.join(__dirname, '..', 'server', 'node_modules', moduleName));
 }
 
 /** Exécute une commande PowerShell (traitement d'archives, diagnostic). */
@@ -1252,10 +1293,14 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('before-quit', () => {
     quitting = true;
+    // Libère immédiatement les verrous sur Pancake Stats.exe (serveur fils) et sqlite3
+    // afin que la mise à jour silencieuse en arrière-plan (autoInstallOnAppQuit)
+    // s'applique instantanément sans attente NSIS.
+    stopServer({ forceTree: true });
   });
 
   app.on('will-quit', () => {
     quitting = true;
-    stopServer();
+    stopServer({ forceTree: true });
   });
 }

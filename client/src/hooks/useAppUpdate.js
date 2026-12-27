@@ -257,10 +257,9 @@ export default function useAppUpdate() {
     reload,
     desktopAvailable,
     desktop,
-    // Mise à jour pilotée par l'application Windows (téléchargement en cours ou
-    // prête à installer) : l'interface est livrée avec l'appli, donc le bandeau
-    // doit aussi s'afficher sans décalage de version avec le serveur.
-    desktopActive: ['available', 'downloading', 'downloaded'].includes(desktop.status),
+    // Le téléchargement se fait 100 % en silence en arrière-plan : le bandeau
+    // discret ne s'affiche qu'une fois la mise à jour prête sur le disque.
+    desktopActive: desktop.status === 'downloaded',
     startDesktopUpdate,
     installNow,
     openDownloadPage,

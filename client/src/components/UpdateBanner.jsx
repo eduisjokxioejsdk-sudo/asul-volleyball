@@ -29,7 +29,7 @@ export default function UpdateBanner({ update }) {
   const percent = desktop?.percent || 0;
   const downloading = status === 'downloading' || status === 'checking';
   const targetVersion = outdated ? serverVersion : desktop?.version || serverVersion;
-  const title = outdated ? 'Mise à jour nécessaire' : 'Mise à jour disponible';
+  const title = outdated ? 'Mise à jour nécessaire' : 'Mise à jour prête';
 
   const renderAction = () => {
     if (!desktopAvailable) {
@@ -41,8 +41,8 @@ export default function UpdateBanner({ update }) {
     }
     if (status === 'downloaded') {
       return (
-        <button type="button" className="btn btn-primary btn-sm" onClick={update.installNow}>
-          <RotateCcw size={13} /> Redémarrer et installer
+        <button type="button" className="btn btn-secondary btn-sm" onClick={update.installNow}>
+          <RotateCcw size={13} /> Redémarrer maintenant
         </button>
       );
     }
@@ -79,12 +79,11 @@ export default function UpdateBanner({ update }) {
           {latestTitle ? ` « ${latestTitle} »` : ''}
         </strong>
         <span className="update-banner-versions">
-          Votre interface : {clientVersion} ·{' '}
           {outdated
-            ? `version disponible : ${serverVersion}`
+            ? `Votre interface : ${clientVersion} · version disponible : ${serverVersion}`
             : status === 'downloaded'
-              ? 'mise à jour téléchargée, prête à installer'
-              : 'mise à jour en cours de téléchargement'}
+              ? 'Téléchargée en arrière-plan · s’appliquera automatiquement au prochain démarrage'
+              : `Votre interface : ${clientVersion} · téléchargement en arrière-plan`}
         </span>
         {status === 'downloading' && (
           <span className="update-banner-progress" aria-hidden="true">
