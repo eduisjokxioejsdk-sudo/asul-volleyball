@@ -67,10 +67,10 @@ const KIND_TITLES = {
 };
 
 /** Projette une flèche canonique dans le repère vertical pour `shotPath`. */
-function verticalShotPath(from, to, resultId, via = null) {
-  const vFrom = toVerticalView(from);
-  const vTo = toVerticalView(to);
-  const vVia = via ? toVerticalView(via) : null;
+function verticalShotPath(from, to, resultId, via = null, flipped = false) {
+  const vFrom = toVerticalView(from, flipped);
+  const vTo = toVerticalView(to, flipped);
+  const vVia = via ? toVerticalView(via, flipped) : null;
   if (!vFrom || !vTo) return { d: '', control: null, arc: false };
   return shotPath(vFrom, vTo, resultId, vVia);
 }
@@ -88,6 +88,7 @@ function CourtSvg({
   regrouping,
   regroupHover,
   readOnly,
+  flipped = false,
   onCourtClick,
   onMove,
   onLeave,
@@ -102,7 +103,7 @@ function CourtSvg({
   className,
 }) {
   const capturedRef = useRef(false);
-  const pointOf = (event) => svgPointFromEvent(event.currentTarget, event, 'vertical');
+  const pointOf = (event) => svgPointFromEvent(event.currentTarget, event, 'vertical', flipped);
   const isHeatmap = displayMode === 'heatmap';
   const selectable = Boolean(!isHeatmap && canSelectShots && typeof onSelectStart === 'function');
   const selected = useMemo(() => new Set(selectedIndexes || []), [selectedIndexes]);
@@ -179,7 +180,7 @@ function CourtSvg({
     ? attackOriginSide(blockOutPending.start)
     : attackOriginSide(start);
   const canonicalBlockRect = canShowBlockZone ? blockZoneRect(blockOrigin) : null;
-  const blockRect = canonicalBlockRect ? rectToVerticalView(canonicalBlockRect) : null;
+  const blockRect = canonicalBlockRect ? rectToVerticalView(canonicalBlockRect, flipped) : null;
   const hoveringBlock = Boolean(
     canShowBlockZone &&
     !blockOutPending &&
@@ -232,10 +233,10 @@ function CourtSvg({
 
   const vc = TRAJECTORY_VERTICAL_COURT;
   const vvb = TRAJECTORY_VERTICAL_VIEWBOX;
-  const vStart = start ? toVerticalView(start) : null;
-  const vHover = hover ? toVerticalView(hover) : null;
-  const vRegroupHover = regroupHover ? toVerticalView(regroupHover) : null;
-  const vSelection = selection ? rectToVerticalView(selection) : null;
+  const vStart = start ? toVerticalView(start, flipped) : null;
+  const vHover = hover ? toVerticalView(hover, flipped) : null;
+  const vRegroupHover = regroupHover ? toVerticalView(regroupHover, flipped) : null;
+  const vSelection = selection ? rectToVerticalView(selection, flipped) : null;
 
   return (
     <svg
@@ -251,7 +252,7 @@ function CourtSvg({
         if (onLeave) onLeave();
       }}
       role="img"
-      aria-label={`Terrain vertical de trajectoire — ${teams.left} (bas)${teams.right ? ` contre ${teams.right} (haut)` : ''}`}
+      aria-label={`Terrain vertical de trajectoire — ${teams.left} (${flipped ? 'haut' : 'bas'})${teams.right ? ` contre ${teams.right} (${flipped ? 'bas' : 'haut'})` : ''}`}
     >
       <defs>
         {TRAJECTORY_MARKERS.map((m) => (
@@ -309,11 +310,11 @@ function CourtSvg({
         stroke="none"
       />
 
-      {/* Légère distinction visuelle du camp de l'équipe suivie (moitié basse) */}
+      {/* Légère distinction visuelle du camp de l'équipe suivie */}
       <rect
         className="tj-court-home-half"
         x={vc.x}
-        y={vc.netY}
+        y={flipped ? vc.top : vc.netY}
         width={vc.w}
         height={vc.h / 2}
         fill="rgba(255, 255, 255, 0.025)"
@@ -324,7 +325,7 @@ function CourtSvg({
       {isHeatmap && heatmap && heatmap.cells.length > 0 && (
         <g className="tj-heatmap-layer" filter={`url(#${markerId}-heatblur)`} pointerEvents="none">
           {heatmap.cells.map((cell, idx) => {
-            const vCell = rectToVerticalView(cell);
+            const vCell = rectToVerticalView(cell, flipped);
             return (
               <rect
                 key={`hm-${idx}`}
@@ -382,13 +383,13 @@ function CourtSvg({
         pointerEvents="none"
       />
 
-      {/* Zone de service en bas à droite (repère discret derrière la ligne de fond P1) */}
+      {/* Zone de service derrière la ligne de fond P1 */}
       {kind !== 'attack' && (
         <line
-          x1={vc.right}
-          y1={vc.bottom}
-          x2={vc.right}
-          y2={vc.bottom + 4.5}
+          x1={flipped ? vc.left : vc.right}
+          y1={flipped ? vc.top : vc.bottom}
+          x2={flipped ? vc.left : vc.right}
+          y2={flipped ? vc.top - 4.5 : vc.bottom + 4.5}
           stroke="var(--text-muted)"
           strokeWidth="0.6"
           opacity="0.55"
@@ -473,7 +474,7 @@ function CourtSvg({
 
       {/* Points d'impact précis en mode HeatMap */}
       {isHeatmap && heatmap && heatmap.points.map((pt, idx) => {
-        const vPt = toVerticalView(pt);
+        const vPt = toVerticalView(pt, flipped);
         if (!vPt) return null;
         return (
           <circle
@@ -494,7 +495,7 @@ function CourtSvg({
       {SIDES.map((side) =>
         ZONE_KEYS.map((zone) => {
           const [depth, width] = ZONE_CELLS[zone];
-          const p = toVerticalView(xyFrom(depth, width, side));
+          const p = toVerticalView(xyFrom(depth, width, side), flipped);
           if (!p) return null;
           const hitCount = isHeatmap && heatmap ? (heatmap.zoneCounts[side]?.[zone] || 0) : 0;
           if (isHeatmap && hitCount > 0 && heatmap.total > 0) {
@@ -556,30 +557,30 @@ function CourtSvg({
         {isHeatmap ? ' · HEATMAP' : ''}
       </text>
 
-      {/* Nom de l'adversaire EN HAUT (au-dessus de la ligne de fond haute) */}
+      {/* Nom de l'équipe en haut */}
       <text
         x={vc.left + vc.w / 2}
         y={vc.top - 5.5}
         textAnchor="middle"
-        fontSize="4.7"
+        fontSize={flipped ? '5' : '4.7'}
         fontWeight="800"
-        fill="var(--text-muted)"
+        fill={flipped ? 'var(--text-primary)' : 'var(--text-muted)'}
         pointerEvents="none"
       >
-        {teams.right || 'Adversaire'}
+        {flipped ? `▼ ${teams.left}` : (teams.right || 'Adversaire')}
       </text>
 
-      {/* Nom de l'équipe suivie EN BAS (sous la ligne de fond basse, sens de frappe ↑) */}
+      {/* Nom de l'équipe en bas */}
       <text
         x={vc.left + vc.w / 2}
         y={vc.bottom + 10.5}
         textAnchor="middle"
-        fontSize="5"
+        fontSize={flipped ? '4.7' : '5'}
         fontWeight="800"
-        fill="var(--text-primary)"
+        fill={flipped ? 'var(--text-muted)' : 'var(--text-primary)'}
         pointerEvents="none"
       >
-        ▲ {teams.left}
+        {flipped ? (teams.right || 'Adversaire') : `▲ ${teams.left}`}
       </text>
 
       {/* Flèches (mode Flèches uniquement) */}
@@ -587,9 +588,9 @@ function CourtSvg({
         const shotKind = shot.kind || (kind === 'serve' ? 'serve' : 'attack');
         const color = resultColor(shot.result, shotKind);
         const mKey = resultMarkerKey(shot.result, shotKind);
-        const vS = toVerticalView(shot.start);
-        const vE = toVerticalView(shot.end);
-        const vV = shot.via ? toVerticalView(shot.via) : null;
+        const vS = toVerticalView(shot.start, flipped);
+        const vE = toVerticalView(shot.end, flipped);
+        const vV = shot.via ? toVerticalView(shot.via, flipped) : null;
         if (!vS || !vE) return null;
         const path = shotPath(vS, vE, shot.result, vV);
         const isSelected = selected.has(index);
@@ -657,7 +658,7 @@ function CourtSvg({
             if (!shot) return null;
             const shotKind = shot.kind || (kind === 'serve' ? 'serve' : 'attack');
             const mKey = resultMarkerKey(shot.result, shotKind);
-            const previewPath = verticalShotPath(regroupHover, shot.end, shot.result, shot.via);
+            const previewPath = verticalShotPath(regroupHover, shot.end, shot.result, shot.via, flipped);
             return (
               <path
                 key={`rg-${idx}`}
@@ -734,8 +735,8 @@ function CourtSvg({
 
       {/* 3e point après touche au bloc (Attaque) ou balle câblée au filet (Service) */}
       {!isHeatmap && blockOutPending && (() => {
-        const vBoStart = toVerticalView(blockOutPending.start);
-        const vBoVia = toVerticalView(blockOutPending.via);
+        const vBoStart = toVerticalView(blockOutPending.start, flipped);
+        const vBoVia = toVerticalView(blockOutPending.via, flipped);
         if (!vBoStart || !vBoVia) return null;
         const isCordPending = blockOutPending.kind === 'serve';
         if (isCordPending) {
@@ -859,8 +860,10 @@ export default function TrajectoryCourt({
   onRemoveLast,
   onRegroup,
   onDeleteShots,
+  onChangeServeType,
   onWatchVideos,
   readOnly = false,
+  flipped = false,
 }) {
   const uid = String(useId() || 'tj').replace(/[^a-zA-Z0-9]/g, '');
   const markerId = `tjm-${uid}`;
@@ -879,11 +882,21 @@ export default function TrajectoryCourt({
   const isHeatmap = displayMode === 'heatmap';
   const canRegroup = !isHeatmap && typeof onRegroup === 'function';
   const canDelete = !isHeatmap && typeof onDeleteShots === 'function';
+  const canChangeServeType = !isHeatmap && typeof onChangeServeType === 'function';
 
   const selectedIndexes = useMemo(
     () => selectedIds.filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < shots.length),
     [selectedIds, shots.length]
   );
+
+  const selectedServeShots = useMemo(
+    () => selectedIndexes.map((idx) => shots[idx]).filter((s) => s && (s.kind || kind) === 'serve'),
+    [selectedIndexes, shots, kind]
+  );
+  const allSelectedSmashed =
+    selectedServeShots.length > 0 && selectedServeShots.every((s) => s.serve_type !== 'float');
+  const allSelectedFloat =
+    selectedServeShots.length > 0 && selectedServeShots.every((s) => s.serve_type === 'float');
 
   const clearSelection = useCallback(() => {
     setSelection(null);
@@ -1125,6 +1138,7 @@ export default function TrajectoryCourt({
     regrouping,
     regroupHover,
     readOnly,
+    flipped,
     selection,
     selectedIndexes,
     dragging,
@@ -1214,6 +1228,32 @@ export default function TrajectoryCourt({
               <X size={11} />
             </button>
           </span>
+          {canChangeServeType && selectedServeShots.length > 0 && (
+            <span className="tj-serve-type-sel-group" role="group" aria-label="Modifier le type des services sélectionnés">
+              <button
+                type="button"
+                className={`tj-serve-type-sel-btn${allSelectedSmashed ? ' active' : ''}`}
+                onClick={() => onChangeServeType(selectedServeShots, 'smashed')}
+                title="Passer tous les services sélectionnés en smashé (trait plein)"
+              >
+                <svg width="16" height="8" aria-hidden="true">
+                  <line x1="1" y1="4" x2="15" y2="4" stroke="currentColor" strokeWidth="2" />
+                </svg>
+                Smashé
+              </button>
+              <button
+                type="button"
+                className={`tj-serve-type-sel-btn${allSelectedFloat ? ' active' : ''}`}
+                onClick={() => onChangeServeType(selectedServeShots, 'float')}
+                title="Passer tous les services sélectionnés en flottant (pointillés)"
+              >
+                <svg width="16" height="8" aria-hidden="true">
+                  <line x1="1" y1="4" x2="15" y2="4" stroke="currentColor" strokeWidth="2" strokeDasharray="3 2" />
+                </svg>
+                Flottant
+              </button>
+            </span>
+          )}
           {canRegroup && (
             <button
               type="button"
@@ -1382,8 +1422,14 @@ export default function TrajectoryCourt({
                   </div>
 
                   <div className="tj-zoom-orientation-card">
-                    <div><span className="tj-orient-tag foe">HAUT</span> Camp adverse : <strong>{teams.right || 'Adversaire'}</strong></div>
-                    <div><span className="tj-orient-tag own">BAS ▲</span> Joueur suivi : <strong>{teams.left}</strong></div>
+                    <div>
+                      <span className={`tj-orient-tag ${flipped ? 'own' : 'foe'}`}>HAUT{flipped ? ' ▼' : ''}</span>{' '}
+                      {flipped ? 'Joueur suivi' : 'Camp adverse'} : <strong>{flipped ? teams.left : (teams.right || 'Adversaire')}</strong>
+                    </div>
+                    <div>
+                      <span className={`tj-orient-tag ${flipped ? 'foe' : 'own'}`}>BAS{flipped ? '' : ' ▲'}</span>{' '}
+                      {flipped ? 'Camp adverse' : 'Joueur suivi'} : <strong>{flipped ? (teams.right || 'Adversaire') : teams.left}</strong>
+                    </div>
                   </div>
 
                   {renderStatsBar(true)}

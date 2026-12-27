@@ -292,14 +292,21 @@ export const TRAJECTORY_VERTICAL_VIEWBOX_STR =
   `${TRAJECTORY_VERTICAL_VIEWBOX.x} ${TRAJECTORY_VERTICAL_VIEWBOX.y} ${TRAJECTORY_VERTICAL_VIEWBOX.w} ${TRAJECTORY_VERTICAL_VIEWBOX.h}`;
 
 const CANONICAL_SUM = LEFT_X + RIGHT_X; // 190
+const CANONICAL_Y_SUM = FREE + (FREE + M * U); // 100
 
 /**
- * Projette un point du repère canonique (gauche → droite) vers le terrain vertical (bas → haut) :
- *   • Équipe suivie (x < 95) → moitié BASSE (vy > 95), avec P4 à gauche (vx = 20) et P1/P2 à droite (vx = 80).
- *   • Adversaire (x > 95)    → moitié HAUTE (vy < 95).
+ * Projette un point du repère canonique (gauche → droite) vers le terrain vertical :
+ *   • `flipped = false` (défaut) : équipe suivie en BAS (vy > 95), P4 à gauche, P1/P2 à droite.
+ *   • `flipped = true` (retourné 180°) : équipe suivie en HAUT (vy < 95), P4 à droite, P1/P2 à gauche.
  */
-export function toVerticalView(point) {
+export function toVerticalView(point, flipped = false) {
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  if (flipped) {
+    return {
+      x: r1(CANONICAL_Y_SUM - point.y),
+      y: r1(point.x),
+    };
+  }
   return {
     x: r1(point.y),
     y: r1(CANONICAL_SUM - point.x),
@@ -307,8 +314,14 @@ export function toVerticalView(point) {
 }
 
 /** Inverse exact de `toVerticalView` : point cliqué sur le SVG vertical → repère canonique de stockage. */
-export function fromVerticalView(vPoint) {
+export function fromVerticalView(vPoint, flipped = false) {
   if (!vPoint || !Number.isFinite(vPoint.x) || !Number.isFinite(vPoint.y)) return null;
+  if (flipped) {
+    return {
+      x: r1(vPoint.y),
+      y: r1(CANONICAL_Y_SUM - vPoint.x),
+    };
+  }
   return {
     x: r1(CANONICAL_SUM - vPoint.y),
     y: r1(vPoint.x),
@@ -316,8 +329,16 @@ export function fromVerticalView(vPoint) {
 }
 
 /** Projette un rectangle (zone de bloc, cadre de sélection, cellule HeatMap) vers le SVG vertical. */
-export function rectToVerticalView(rect) {
+export function rectToVerticalView(rect, flipped = false) {
   if (!rect) return null;
+  if (flipped) {
+    return {
+      x: r1(CANONICAL_Y_SUM - (rect.y + rect.h)),
+      y: r1(rect.x),
+      w: r1(rect.h),
+      h: r1(rect.w),
+    };
+  }
   return {
     x: r1(rect.y),
     y: r1(CANONICAL_SUM - (rect.x + rect.w)),
@@ -483,7 +504,7 @@ export function netCordReboundOutcome(end, start = null) {
  * Tient également compte du `preserveAspectRatio="xMidYMid meet"` si le conteneur
  * SVG a une boîte légèrement différente du ratio du viewBox.
  */
-export function svgPointFromEvent(element, event, orientation = 'horizontal') {
+export function svgPointFromEvent(element, event, orientation = 'horizontal', flipped = false) {
   if (!element || !event) return null;
   const rect = typeof element.getBoundingClientRect === 'function' ? element.getBoundingClientRect() : null;
   if (!rect || !rect.width || !rect.height) return null;
@@ -501,7 +522,7 @@ export function svgPointFromEvent(element, event, orientation = 'horizontal') {
   const vy = vb.y + ((event.clientY - offsetY) / (renderedH || 1)) * vb.h;
 
   if (isVert) {
-    return fromVerticalView({ x: vx, y: vy });
+    return fromVerticalView({ x: vx, y: vy }, flipped);
   }
   return { x: r1(vx), y: r1(vy) };
 }
@@ -691,6 +712,18 @@ export function removeSelectedShots(allShots, targets) {
   const targetSet = new Set(targets || []);
   if (targetSet.size === 0) return list;
   return list.filter((shot) => !targetSet.has(shot));
+}
+
+export function updateSelectedShotsServeType(allShots, targets, serveType) {
+  const list = allShots || [];
+  const targetSet = new Set(targets || []);
+  if (targetSet.size === 0) return list;
+  const normalized = normalizeServeType(serveType);
+  return list.map((shot) =>
+    targetSet.has(shot) && shot.kind === 'serve'
+      ? { ...shot, serve_type: normalized }
+      : shot
+  );
 }
 
 export const ATTACK_START_ZONES = [

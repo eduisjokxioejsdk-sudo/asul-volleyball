@@ -34,11 +34,13 @@ import {
   resultMeta,
   resultsForKind,
   rosterOf,
+  serveTypeLabel,
   shotFromRow,
   shotToRow,
+  updateSelectedShotsServeType,
 } from '../utils/trajectory';
 import { formatKeyLabel } from '../utils/shortcuts';
-import { Check, Eye, House, Keyboard, Pencil, Plane, Save, Trash, Users, X } from '../components/icons';
+import { ArrowDownUp, Check, Eye, House, Keyboard, Pencil, Plane, Save, Trash, Users, X } from '../components/icons';
 
 const TEAM_TABS = [
   { side: 'home', label: 'Équipe 1', icon: House },
@@ -67,6 +69,7 @@ export default function TrajectoryDashboard() {
   const [editName, setEditName] = useState('');
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [gridDensity, setGridDensity] = useState('standard'); // 'compact' | 'standard' | 'large'
+  const [flipped, setFlipped] = useState(false); // rotation 180° des terrains au changement de côté
   const [onlyActivePlayers, setOnlyActivePlayers] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
 
@@ -311,6 +314,20 @@ export default function TrajectoryDashboard() {
       );
     },
     [kindLabel, notify]
+  );
+
+  const handleChangeServeType = useCallback(
+    (player, targetShots, nextServeType) => {
+      if (!targetShots?.length) return;
+      dirtyRef.current = true;
+      setShots((prev) => updateSelectedShotsServeType(prev, targetShots, nextServeType));
+      const n = targetShots.length;
+      notify(
+        true,
+        `${n} service${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${serveTypeLabel(nextServeType).toLowerCase()} — n°${player.number}.`
+      );
+    },
+    [notify]
   );
 
   const chooseResult = useCallback(
@@ -565,6 +582,14 @@ export default function TrajectoryDashboard() {
               )}
               <button
                 type="button"
+                className={`btn btn-sm ${flipped ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setFlipped((v) => !v)}
+                title="Retourner tous les terrains à 180° (changement de côté)"
+              >
+                <ArrowDownUp size={13} /> Retourner
+              </button>
+              <button
+                type="button"
                 className={`btn btn-sm ${showHelp ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => setShowHelp((v) => !v)}
                 title="Afficher / masquer le guide de marquage"
@@ -608,8 +633,10 @@ export default function TrajectoryDashboard() {
               <span className="tj-recap-label">
                 {kindLabel} — {currentName} · <strong>{sideShots.length}</strong> flèche{sideShots.length > 1 ? 's' : ''}
               </span>
-              <span className="tj-orient-pill" title="Orientation verticale : votre équipe est en bas et frappe vers le haut">
-                BAS ▲ {currentName} → HAUT {opponentName || 'Adversaire'}
+              <span className="tj-orient-pill" title="Orientation verticale : cliquez sur « Retourner » au changement de côté">
+                {flipped
+                  ? `HAUT ▼ ${currentName} → BAS ${opponentName || 'Adversaire'}`
+                  : `BAS ▲ ${currentName} → HAUT ${opponentName || 'Adversaire'}`}
               </span>
               <div className="tj-legend">
                 {legendResults.map((r) => {
@@ -657,6 +684,7 @@ export default function TrajectoryDashboard() {
                       kind={kind}
                       teams={{ left: currentName, right: opponentName }}
                       shots={playerShots}
+                      flipped={flipped}
                       onComplete={(from, to, outcome) => handleComplete(player, from, to, outcome)}
                       blockOutPending={
                         blockOutPending &&
@@ -671,6 +699,9 @@ export default function TrajectoryDashboard() {
                       onRemoveLast={() => removeLastForPlayer(side, kind, player.number)}
                       onRegroup={(targetShots, newStart) => handleRegroup(player, targetShots, newStart)}
                       onDeleteShots={(targetShots) => handleDeleteSelected(player, targetShots)}
+                      onChangeServeType={(targetShots, nextServeType) =>
+                        handleChangeServeType(player, targetShots, nextServeType)
+                      }
                     />
                   );
                 })}

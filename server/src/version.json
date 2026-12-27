@@ -1,8 +1,17 @@
 {
-  "version": "3.27.13",
+  "version": "3.27.14",
   "releasedAt": "2026-12-27",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.14",
+      "date": "2026-12-27",
+      "title": "Trajectoires : modification groupée du type de service et retournement du terrain",
+      "items": [
+        "Services : lors de la sélection d'une ou plusieurs flèches, possibilité de toutes les passer en « Smashé » (trait plein) ou « Flottant » (pointillés) en un clic (annotation et consultation)",
+        "Bouton « Retourner » : fait pivoter tous les terrains à 180° (orientation verticale inversée) lorsque l'équipe change de côté, tout en conservant la compatibilité exacte des coordonnées et des zones"
+      ]
+    },
     {
       "version": "3.27.13",
       "date": "2026-12-27",

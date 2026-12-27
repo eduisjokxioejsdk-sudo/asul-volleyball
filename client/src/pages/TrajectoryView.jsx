@@ -34,11 +34,14 @@ import {
   resultLabel,
   resultsForKind,
   rosterOf,
+  serveTypeLabel,
   shotFromRow,
   shotToRow,
+  updateSelectedShotsServeType,
 } from '../utils/trajectory';
 import { formatKeyLabel } from '../utils/shortcuts';
 import {
+  ArrowDownUp,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -86,6 +89,7 @@ export default function TrajectoryView({ user }) {
   const clipPlayerRef = useRef(null);
   const [blink, setBlink] = useState(true);
   const [gridDensity, setGridDensity] = useState('standard'); // 'compact' | 'standard' | 'large'
+  const [flipped, setFlipped] = useState(false); // rotation 180° des terrains au changement de côté
   const [onlyActivePlayers, setOnlyActivePlayers] = useState(false);
 
   const loadedRef = useRef(false);
@@ -267,6 +271,20 @@ export default function TrajectoryView({ user }) {
       );
     },
     [kindLabel, notify]
+  );
+
+  const handleChangeServeType = useCallback(
+    (player, targetShots, nextServeType) => {
+      if (!targetShots?.length) return;
+      dirtyRef.current = true;
+      setShots((prev) => updateSelectedShotsServeType(prev, targetShots, nextServeType));
+      const n = targetShots.length;
+      notify(
+        true,
+        `${n} service${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${serveTypeLabel(nextServeType).toLowerCase()} — n°${player.number}.`
+      );
+    },
+    [notify]
   );
 
   const handleWatchVideos = useCallback(
@@ -474,6 +492,14 @@ export default function TrajectoryView({ user }) {
                 </button>
               )}
               <button
+                type="button"
+                className={`btn btn-sm ${flipped ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setFlipped((v) => !v)}
+                title="Retourner tous les terrains à 180° (changement de côté)"
+              >
+                <ArrowDownUp size={13} /> Retourner
+              </button>
+              <button
                 className="btn btn-secondary btn-sm"
                 onClick={() => setShowShortcuts(true)}
                 title="Changer la touche qui bascule Services ↔ Attaque"
@@ -490,8 +516,10 @@ export default function TrajectoryView({ user }) {
                 {kindLabel} — {currentName} · <strong>{shownShots.length}</strong> / {zoneShots.length} {displayMode === 'heatmap' ? 'impact' : 'flèche'}{shownShots.length > 1 ? 's' : ''}
               </span>
 
-              <span className="tj-orient-pill" title="Orientation verticale : l'équipe consultée est en bas et frappe vers le haut">
-                BAS ▲ {currentName} → HAUT {opponentName || 'Adversaire'}
+              <span className="tj-orient-pill" title="Orientation verticale : cliquez sur « Retourner » au changement de côté">
+                {flipped
+                  ? `HAUT ▼ ${currentName} → BAS ${opponentName || 'Adversaire'}`
+                  : `BAS ▲ ${currentName} → HAUT ${opponentName || 'Adversaire'}`}
               </span>
 
               <button
@@ -570,8 +598,12 @@ export default function TrajectoryView({ user }) {
                     displayMode={displayMode}
                     teams={{ left: currentName, right: opponentName }}
                     shots={shownShots.filter((s) => Number(s.player_number) === player.number)}
+                    flipped={flipped}
                     onRegroup={(targetShots, newStart) => handleRegroup(player, targetShots, newStart)}
                     onDeleteShots={(targetShots) => handleDeleteSelected(player, targetShots)}
+                    onChangeServeType={(targetShots, nextServeType) =>
+                      handleChangeServeType(player, targetShots, nextServeType)
+                    }
                     onWatchVideos={
                       match?.video_id && (match?.video_filename || match?.video_youtube_url)
                         ? handleWatchVideos
