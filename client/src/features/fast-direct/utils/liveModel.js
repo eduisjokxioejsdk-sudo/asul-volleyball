@@ -1,8 +1,13 @@
 // ============================================================================
 // Modèle de consultation unique du Direct.
-// Convertit la saisie tactile Fast Direct vers les tableaux avancés, le banc
-// et le comparatif, sans fabriquer les informations non saisies.
+// Convertit la saisie tactile Fast Direct (grille ou Click & Scout) vers les
+// tableaux avancés, le banc, le comparatif et le Plan de Jeu en direct, sans
+// fabriquer les informations non saisies.
 // ============================================================================
+
+import { classifyAttackDirection } from '../../../utils/gamePlan.js';
+import { fromDv100Coords } from '../../../utils/courtGeometry.js';
+import { normalizeResultForKind, normalizeServeType } from '../../../utils/trajectory.js';
 
 export const POSITION_GROUPS = [
   { key: 'outside', label: 'R4', fullLabel: 'Réceptionneurs (R4)', short: 'R4' },
@@ -111,8 +116,15 @@ export function statsActionToAdvanced(action, side = 'home') {
   if (!actionCode) return null;
 
   const notation = String(action.r || '').trim();
-  const zone = String(action.z || '').replace(/^P/i, '').trim();
+  const zone = String(action.start_zone || action.z || '').replace(/^P/i, '').trim();
+  const endZone = String(action.end_zone || '').replace(/^P/i, '').trim();
   const id = `${side === 'away' ? 'away' : 'home'}_${action.id || `${action.pid}_${action.set}_${action.ts}`}`;
+  const serveDvType =
+    actionCode === 'S' && action.serve_type
+      ? action.serve_type === 'float'
+        ? 'Q'
+        : 'M'
+      : null;
 
   return {
     id,
@@ -122,11 +134,18 @@ export function statsActionToAdvanced(action, side = 'home') {
     player_number: Number(action.num) || 0,
     action: actionCode,
     evaluation: notation ? notation.slice(-1) : '',
-    type: null,
+    type: serveDvType,
     start_zone: zone || null,
-    end_zone: null,
-    start_subzone: null,
-    end_subzone: null,
+    end_zone: endZone || null,
+    start_subzone: action.start_subzone || null,
+    end_subzone: action.end_subzone || null,
+    start_x: action.start_x ?? null,
+    start_y: action.start_y ?? null,
+    end_x: action.end_x ?? null,
+    end_y: action.end_y ?? null,
+    rotation: action.rot ? String(action.rot).replace(/^P/i, '') : null,
+    phase: action.phase || null,
+    attack_slot: action.attack_slot || null,
     set_number: Number(action.set) || 1,
     timestamp: action.ts || null,
     statsCategory: category,
@@ -556,6 +575,335 @@ export function buildLiveBenchModel({ statsState, homeTeam, awayTeam, setFilter 
     home: teamSummary(homeConfig.roster, statsState, 'home', setFilter),
     away: teamSummary(awayConfig.roster, statsState, 'away', setFilter),
     alerts: buildTacticalAlerts({ statsState, homeTeam, awayTeam, setFilter }),
+  };
+}
+
+/**
+ * Extrait toutes les flèches de trajectoires (Service & Attaque) capturées en Click & Scout,
+ * dans le repère canonique compatible avec `TrajectoryCourt` et `trajectoryAPI.saveShots`.
+ */
+export function extractTrajectoryShots(
+  statsState,
+  { setFilter = 'all', sideFilter = 'all', phaseFilter = 'all', rotationFilter = 'all' } = {}
+) {
+  const shots = [];
+
+  const collect = (list, teamSide) => {
+    if (sideFilter !== 'all' && sideFilter !== teamSide) return;
+    (Array.isArray(list) ? list : []).forEach((action) => {
+      if (!action) return;
+      if (setFilter !== 'all' && Number(action.set) !== Number(setFilter)) return;
+      const cat = String(action.k || '').trim().toUpperCase();
+      if (cat !== 'S' && cat !== 'ATT') return;
+      const kind = cat === 'S' ? 'serve' : 'attack';
+
+      if (phaseFilter !== 'all' && kind === 'attack') {
+        if (String(action.phase || '').toUpperCase() !== String(phaseFilter).toUpperCase()) {
+          return;
+        }
+      }
+      if (rotationFilter !== 'all') {
+        const cleanRot = String(action.rot || '').replace(/^P/i, '');
+        const wantedRot = String(rotationFilter).replace(/^P/i, '');
+        if (cleanRot && cleanRot !== wantedRot) return;
+      }
+
+      const start =
+        action.canonical_start ||
+        fromDv100Coords(action.start_x, action.start_y);
+      const end =
+        action.canonical_end ||
+        fromDv100Coords(action.end_x, action.end_y);
+      if (!start || !end) return;
+
+      const rawEval = notationValue(action) || '0';
+      shots.push({
+        id: action.id,
+        team_side: teamSide,
+        player_number: Number(action.num) || 0,
+        kind,
+        start,
+        via: null,
+        end,
+        result: normalizeResultForKind(rawEval, kind),
+        serve_type: kind === 'serve' ? normalizeServeType(action.serve_type) : null,
+        set_number: Number(action.set) || 1,
+        start_zone: String(action.start_zone || action.z || '').replace(/^P/i, '') || null,
+        end_zone: String(action.end_zone || '').replace(/^P/i, '') || null,
+        end_subzone: action.end_subzone || null,
+        attack_slot: action.attack_slot || null,
+        phase: action.phase || null,
+        rotation: action.rot || null,
+        paired_id: action.paired_id || null,
+      });
+    });
+  };
+
+  collect(statsState?.actions, 'home');
+  collect(statsState?.oact, 'away');
+  return shots;
+}
+
+function coneDirectionForShot(shot) {
+  const slot = shot.attack_slot || '';
+  const startZone =
+    slot === '4'
+      ? '4'
+      : slot === '2' || slot === 'back1'
+        ? '2'
+        : slot === '3' || slot === 'pipe'
+          ? '3'
+          : String(shot.start_zone || '');
+  const endZone = String(shot.end_zone || '');
+  return classifyAttackDirection(startZone, endZone);
+}
+
+function evaluateExpectationStatus(total, matchingCount, dominantOtherPct = 0) {
+  if (total < 3) return 'pending';
+  const matchPct = Math.round((matchingCount / total) * 100);
+  if (matchPct >= 50) return 'confirmed';
+  if (matchPct <= 33 && dominantOtherPct >= 45) return 'deviation';
+  return 'mixed';
+}
+
+/**
+ * Construit le tableau de bord « Plan de Jeu Live » de l'adversaire :
+ * - Cônes d'attaque par joueur et par couloir (4, 2, Centre, Pipe) avec flèches réelles
+ * - Tendances de service adverse (zones ciblées, type Smashé/Flottant, cible en réception chez nous)
+ * - Confrontation automatique avec les hypothèses du Plan de Jeu (`statsState.gamePlan`).
+ */
+export function buildLiveOpponentGamePlan({
+  statsState,
+  homeTeam = null,
+  awayTeam = null,
+  setFilter = 'all',
+  phaseFilter = 'all',
+  rotationFilter = 'all',
+} = {}) {
+  const awayConfig = buildTeamConfig(statsState?.opp || [], awayTeam);
+  const awayStats = buildPlayerStats(statsState, 'away', setFilter, awayConfig.roster);
+  const oppShots = extractTrajectoryShots(statsState, {
+    setFilter,
+    sideFilter: 'away',
+    phaseFilter,
+    rotationFilter,
+  });
+
+  // Index des réceptions de notre équipe couplées aux services adverses
+  const homeRecByPairedId = new Map();
+  (Array.isArray(statsState?.actions) ? statsState.actions : []).forEach((act) => {
+    if (act?.k === 'R' && act?.paired_id) {
+      homeRecByPairedId.set(String(act.paired_id), act);
+    }
+  });
+
+  const expectations = statsState?.gamePlan || {};
+
+  const players = awayStats
+    .map((p) => {
+      const pShots = oppShots.filter((s) => Number(s.player_number) === Number(p.number));
+      const serveShots = pShots.filter((s) => s.kind === 'serve');
+      const attackShots = pShots.filter((s) => s.kind === 'attack');
+      const exp = expectations[String(p.number)] || {};
+
+      // --- Analyse Service du joueur adverse ---
+      const serveZones = { '5': 0, '6': 0, '1': 0, short: 0 };
+      const serveTypes = { smashed: 0, float: 0 };
+      const targetedReceivers = new Map();
+      let serveAces = 0;
+      let serveFaults = 0;
+      let servePositive = 0;
+
+      serveShots.forEach((s) => {
+        if (s.result === '#') serveAces += 1;
+        else if (s.result === '=') serveFaults += 1;
+        if (s.result === '#' || s.result === '+') servePositive += 1;
+        const st = s.serve_type === 'float' ? 'float' : 'smashed';
+        serveTypes[st] += 1;
+
+        if (s.result !== '=') {
+          const ez = String(s.end_zone || '');
+          if (['2', '3', '4', '7', '8', '9'].includes(ez)) serveZones.short += 1;
+          else if (ez === '5') serveZones['5'] += 1;
+          else if (ez === '6') serveZones['6'] += 1;
+          else if (ez === '1') serveZones['1'] += 1;
+        }
+
+        if (s.id && homeRecByPairedId.has(String(s.id))) {
+          const rec = homeRecByPairedId.get(String(s.id));
+          const rNum = Number(rec.num) || 0;
+          if (rNum) {
+            const cur = targetedReceivers.get(rNum) || { num: rNum, total: 0, trouble: 0 };
+            cur.total += 1;
+            const rv = notationValue(rec);
+            if (['=', '-', '/'].includes(rv)) cur.trouble += 1;
+            targetedReceivers.set(rNum, cur);
+          }
+        }
+      });
+
+      const inPlayServes =
+        serveZones['5'] + serveZones['6'] + serveZones['1'] + serveZones.short;
+      const sortedServeZones = Object.entries(serveZones)
+        .map(([zone, count]) => ({
+          zone,
+          count,
+          pct: inPlayServes ? Math.round((count / inPlayServes) * 100) : 0,
+        }))
+        .sort((a, b) => b.count - a.count);
+
+      // --- Analyse Cônes d'Attaque du joueur adverse ---
+      const cones = {
+        P4: { total: 0, kills: 0, errors: 0, line: 0, cross: 0, cut: 0, middle: 0 },
+        P2: { total: 0, kills: 0, errors: 0, line: 0, cross: 0, cut: 0, middle: 0 },
+        P3: { total: 0, kills: 0, errors: 0, left: 0, right: 0, center: 0 },
+        Pipe: { total: 0, kills: 0, errors: 0, left: 0, right: 0, center: 0 },
+      };
+
+      attackShots.forEach((s) => {
+        const slot = s.attack_slot || (s.start_zone === '2' ? '2' : s.start_zone === '3' ? '3' : '4');
+        const dir = coneDirectionForShot(s);
+        const isKill = s.result === '#';
+        const isErr = s.result === '=' || s.result === '/';
+
+        if (slot === '4' || slot === 'back5') {
+          cones.P4.total += 1;
+          if (isKill) cones.P4.kills += 1;
+          if (isErr) cones.P4.errors += 1;
+          if (dir === 'line') cones.P4.line += 1;
+          else if (dir === 'cross') cones.P4.cross += 1;
+          else if (dir === 'cut') cones.P4.cut += 1;
+          else cones.P4.middle += 1;
+        } else if (slot === '2' || slot === 'back1') {
+          cones.P2.total += 1;
+          if (isKill) cones.P2.kills += 1;
+          if (isErr) cones.P2.errors += 1;
+          if (dir === 'line') cones.P2.line += 1;
+          else if (dir === 'cross') cones.P2.cross += 1;
+          else if (dir === 'cut') cones.P2.cut += 1;
+          else cones.P2.middle += 1;
+        } else if (slot === '3') {
+          cones.P3.total += 1;
+          if (isKill) cones.P3.kills += 1;
+          if (isErr) cones.P3.errors += 1;
+          if (dir === 'cross-left') cones.P3.left += 1;
+          else if (dir === 'cross-right') cones.P3.right += 1;
+          else cones.P3.center += 1;
+        } else {
+          cones.Pipe.total += 1;
+          if (isKill) cones.Pipe.kills += 1;
+          if (isErr) cones.Pipe.errors += 1;
+          if (dir === 'cross-left') cones.Pipe.left += 1;
+          else if (dir === 'cross-right') cones.Pipe.right += 1;
+          else cones.Pipe.center += 1;
+        }
+      });
+
+      // Confrontation Plan de Jeu vs Réalité
+      const checks = [];
+      if (exp.expectedP4) {
+        const matchCnt = cones.P4[exp.expectedP4] || 0;
+        const maxOther = Math.max(
+          ...['cross', 'line', 'cut', 'middle']
+            .filter((k) => k !== exp.expectedP4)
+            .map((k) => (cones.P4.total ? Math.round((cones.P4[k] / cones.P4.total) * 100) : 0))
+        );
+        checks.push({
+          key: 'P4',
+          expected: exp.expectedP4,
+          sample: cones.P4.total,
+          actualPct: cones.P4.total ? Math.round((matchCnt / cones.P4.total) * 100) : null,
+          status: evaluateExpectationStatus(cones.P4.total, matchCnt, maxOther),
+        });
+      }
+      if (exp.expectedP2) {
+        const matchCnt = cones.P2[exp.expectedP2] || 0;
+        const maxOther = Math.max(
+          ...['cross', 'line', 'cut', 'middle']
+            .filter((k) => k !== exp.expectedP2)
+            .map((k) => (cones.P2.total ? Math.round((cones.P2[k] / cones.P2.total) * 100) : 0))
+        );
+        checks.push({
+          key: 'P2',
+          expected: exp.expectedP2,
+          sample: cones.P2.total,
+          actualPct: cones.P2.total ? Math.round((matchCnt / cones.P2.total) * 100) : null,
+          status: evaluateExpectationStatus(cones.P2.total, matchCnt, maxOther),
+        });
+      }
+      if (exp.expectedServeZone) {
+        const matchCnt = serveZones[exp.expectedServeZone] || 0;
+        const topOther = sortedServeZones.find((z) => z.zone !== exp.expectedServeZone)?.pct || 0;
+        checks.push({
+          key: 'ServeZone',
+          expected: exp.expectedServeZone,
+          sample: inPlayServes,
+          actualPct: inPlayServes ? Math.round((matchCnt / inPlayServes) * 100) : null,
+          status: evaluateExpectationStatus(inPlayServes, matchCnt, topOther),
+        });
+      }
+
+      return {
+        ...p,
+        expectation: exp,
+        checks,
+        serveShots,
+        attackShots,
+        servePlan: {
+          total: serveShots.length,
+          inPlay: inPlayServes,
+          aces: serveAces,
+          faults: serveFaults,
+          positive: servePositive,
+          dominantType:
+            serveShots.length === 0
+              ? null
+              : serveTypes.float > serveTypes.smashed
+                ? 'float'
+                : 'smashed',
+          serveTypes,
+          zones: sortedServeZones,
+          topReceiverTarget: [...targetedReceivers.values()].sort((a, b) => b.total - a.total)[0] || null,
+        },
+        attackPlan: {
+          total: attackShots.length,
+          cones,
+        },
+      };
+    })
+    .filter(
+      (p) =>
+        p.starter ||
+        p.attack.total > 0 ||
+        p.reception.total > 0 ||
+        p.serveShots.length > 0 ||
+        p.attackShots.length > 0 ||
+        Object.keys(p.expectation || {}).length > 0
+    )
+    .sort((a, b) => {
+      if (a.starter !== b.starter) return a.starter ? -1 : 1;
+      const volA = a.attackShots.length + a.serveShots.length + a.attack.total;
+      const volB = b.attackShots.length + b.serveShots.length + b.attack.total;
+      return volB - volA || a.number - b.number;
+    });
+
+  // Cibles prioritaires au service chez l'adversaire (leurs réceptionneurs les plus fragiles)
+  const receptionTargets = [...awayStats]
+    .filter((p) => p.reception.total >= 1)
+    .sort(
+      (a, b) =>
+        (a.reception.positivePct ?? 100) - (b.reception.positivePct ?? 100) ||
+        b.reception.errors - a.reception.errors
+    );
+
+  return {
+    awayName: statsState?.match?.opp || awayTeam?.name || 'Adversaire',
+    homeName: statsState?.match?.us || homeTeam?.name || 'Notre équipe',
+    totalServeShots: oppShots.filter((s) => s.kind === 'serve').length,
+    totalAttackShots: oppShots.filter((s) => s.kind === 'attack').length,
+    players,
+    receptionTargets,
+    allOpponentShots: oppShots,
   };
 }
 

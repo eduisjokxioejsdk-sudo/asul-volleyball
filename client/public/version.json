@@ -1,8 +1,18 @@
 {
-  "version": "3.27.15",
+  "version": "3.27.16",
   "releasedAt": "2026-12-27",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.16",
+      "date": "2026-12-27",
+      "title": "Mode Direct Solo « Click & Scout » & Plan de Jeu Live",
+      "items": [
+        "Terrain horizontal interactif Click & Scout pour prise en solo sur tablette/PC tactile : placement automatique P1–P6 selon les modèles mondiaux 5-1, libéro automatique sur les centraux arrière, boutons Changement et Faute diverse par équipe",
+        "Mémoire du point de départ et du type de service par joueur, couplage automatique Réception ↔ Service, et saisie des attaques en 2 clics (attaquant + point d'arrivée avec départ fixe par poste)",
+        "Vue Plan de Jeu Live (tiroir temps mort + onglet Banc) : trajectoires de service et cônes d'attaque adverses, confirmation/déviation du plan de jeu et export vers le module Trajectoires"
+      ]
+    },
     {
       "version": "3.27.15",
       "date": "2026-12-27",

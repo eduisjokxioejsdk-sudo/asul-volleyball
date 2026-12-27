@@ -140,19 +140,30 @@ function normalizeFastDirectStatsState(raw) {
     throw error;
   }
   const array = (value) => (Array.isArray(value) ? value : []);
+  const plainObj = (value) =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value : null;
   const out = {
     v: Number(state.v) || 2,
     players: array(state.players),
-    match:
-      state.match && typeof state.match === 'object' && !Array.isArray(state.match)
-        ? state.match
-        : {},
+    match: plainObj(state.match) || {},
     actions: array(state.actions),
     archive: array(state.archive),
     opp: array(state.opp),
     oact: array(state.oact),
   };
-  if (state.logo && typeof state.logo === 'object') {
+  if (plainObj(state.lineup)) {
+    out.lineup = state.lineup;
+  }
+  if (plainObj(state.oppLineup)) {
+    out.oppLineup = state.oppLineup;
+  }
+  if (plainObj(state.clickScout)) {
+    out.clickScout = state.clickScout;
+  }
+  if (plainObj(state.gamePlan)) {
+    out.gamePlan = state.gamePlan;
+  }
+  if (plainObj(state.logo)) {
     out.logo = state.logo;
   }
   if (state.rows !== undefined) {

@@ -7,15 +7,18 @@ import {
   LayoutGrid,
   LogOut,
   Tablet,
+  Target,
   Zap,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import ClickAndScoutView from './components/ClickAndScoutView';
 import FastDirectJoinLinks from './components/FastDirectJoinLinks';
 import FastDirectStatsPane from './components/FastDirectStatsPane';
 import FastDirectWorkspace from './FastDirectWorkspace';
 import LiveAdvancedTables from './components/LiveAdvancedTables';
 import LiveBenchView from './components/LiveBenchView';
 import LiveDistributionReport from './components/LiveDistributionReport';
+import LiveGamePlanView from './components/LiveGamePlanView';
 import LivePlayerComparison from './components/LivePlayerComparison';
 import useFastDirectSessionState from './hooks/useFastDirectSessionState';
 import useFastDirectStatsState from './hooks/useFastDirectStatsState';
@@ -48,22 +51,46 @@ export default function UnifiedDirectWorkspace({
 }) {
   const navigate = useNavigate();
   const readOnly = deviceRole === 'bench';
-  const stats = useFastDirectStatsState(session?.id, { enabled: Boolean(session?.id) });
+  const stats = useFastDirectStatsState(session?.id, {
+    enabled: Boolean(session?.id),
+    readOnly,
+  });
   const distribution = useFastDirectSessionState(session?.id);
   const [tab, setTab] = useState(readOnly ? 'bench' : 'live');
   const [distributionView, setDistributionView] = useState(readOnly ? 'report' : 'input');
+  const [liveInputMode, setLiveInputMode] = useState(() => {
+    try {
+      return localStorage.getItem('pancake_direct_input_mode') === 'classic'
+        ? 'classic'
+        : 'click_scout';
+    } catch {
+      return 'click_scout';
+    }
+  });
+  const [gamePlanDrawerOpen, setGamePlanDrawerOpen] = useState(false);
+
+  const switchInputMode = (nextMode) => {
+    setLiveInputMode(nextMode);
+    try {
+      localStorage.setItem('pancake_direct_input_mode', nextMode);
+    } catch {
+      // ignore
+    }
+  };
 
   const tabs = useMemo(
     () =>
       readOnly
         ? [
-            { key: 'distribution', label: 'Distribution', icon: LayoutGrid },
             { key: 'bench', label: 'Banc', icon: Crosshair },
+            { key: 'gameplan', label: 'Plan de jeu', icon: Target },
+            { key: 'distribution', label: 'Distribution', icon: LayoutGrid },
             { key: 'tables', label: 'Tableaux', icon: BarChart3 },
             { key: 'compare', label: 'Comparatif', icon: GitCompareArrows },
           ]
         : [
             { key: 'live', label: 'Match live', icon: Zap },
+            { key: 'gameplan', label: 'Plan de jeu', icon: Target },
             { key: 'distribution', label: 'Distribution', icon: LayoutGrid },
             { key: 'bench', label: 'Banc', icon: Crosshair },
             { key: 'tables', label: 'Tableaux', icon: BarChart3 },
@@ -167,15 +194,68 @@ export default function UnifiedDirectWorkspace({
           </div>
         )}
 
-        {!readOnly && (
-          <FastDirectStatsPane
-            session={session}
+        {!readOnly && tab === 'live' && liveInputMode === 'click_scout' && (
+          <ClickAndScoutView
+            statsState={stats.state}
+            onUpdateState={stats.updateState}
             homeTeam={homeTeam}
             awayTeam={awayTeam}
-            readOnly={false}
-            active={tab === 'live'}
-            inputOnly
+            session={session}
+            onOpenGamePlan={() => setGamePlanDrawerOpen(true)}
+            onSwitchClassicMode={() => switchInputMode('classic')}
           />
+        )}
+
+        {!readOnly && liveInputMode === 'classic' && (
+          <div className={tab === 'live' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900 px-3 py-1">
+              <span className="text-[11px] font-bold text-slate-400">
+                Mode grille par liste actif
+              </span>
+              <button
+                type="button"
+                onClick={() => switchInputMode('click_scout')}
+                className="border border-amber-300 bg-amber-400 px-2.5 py-1 text-[11px] font-black uppercase text-slate-950"
+              >
+                ⚡ Revenir à Click & Scout (Terrain horizontal)
+              </button>
+            </div>
+            <FastDirectStatsPane
+              session={session}
+              homeTeam={homeTeam}
+              awayTeam={awayTeam}
+              readOnly={false}
+              active={tab === 'live'}
+              inputOnly
+            />
+          </div>
+        )}
+
+        {tab === 'gameplan' && (
+          <div className="h-full overflow-auto">
+            <LiveGamePlanView
+              statsState={stats.state}
+              onUpdateState={readOnly ? null : stats.updateState}
+              homeTeam={homeTeam}
+              awayTeam={awayTeam}
+              session={session}
+              readOnly={readOnly}
+            />
+          </div>
+        )}
+
+        {!readOnly && gamePlanDrawerOpen && (
+          <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur-sm">
+            <LiveGamePlanView
+              statsState={stats.state}
+              onUpdateState={stats.updateState}
+              homeTeam={homeTeam}
+              awayTeam={awayTeam}
+              session={session}
+              readOnly={false}
+              onCloseDrawer={() => setGamePlanDrawerOpen(false)}
+            />
+          </div>
         )}
 
         {tab === 'distribution' && (

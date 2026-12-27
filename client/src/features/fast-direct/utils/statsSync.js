@@ -54,6 +54,9 @@ export function computeVolleyStatsDelta(prevState, nextState) {
     updatedOactIds: oactDiff.updated,
     deletedOactIds: oactDiff.deleted,
     lineupChanged: stableJson(prev.lineup) !== stableJson(next.lineup),
+    oppLineupChanged: stableJson(prev.oppLineup) !== stableJson(next.oppLineup),
+    clickScoutChanged: stableJson(prev.clickScout) !== stableJson(next.clickScout),
+    gamePlanChanged: stableJson(prev.gamePlan) !== stableJson(next.gamePlan),
     matchChanged: stableJson(prev.match) !== stableJson(next.match),
     playersChanged: stableJson(prev.players) !== stableJson(next.players),
     oppChanged: stableJson(prev.opp) !== stableJson(next.opp),
@@ -212,12 +215,43 @@ export function mergeVolleyStatsStates(remote, local, delta = {}, forceReplace =
     lineup: delta.lineupChanged
       ? localState.lineup || {}
       : remoteState.lineup || localState.lineup || {},
+    oppLineup: delta.oppLineupChanged
+      ? localState.oppLineup || {}
+      : remoteState.oppLineup || localState.oppLineup || {},
     opp:
       delta.oppChanged || !Array.isArray(remoteState.opp) || !remoteState.opp.length
         ? (localState.opp || remoteState.opp || [])
         : remoteState.opp,
     oact: mergedOact,
   };
+
+  if (localState.clickScout || remoteState.clickScout) {
+    const remoteCs = remoteState.clickScout || {};
+    const localCs = localState.clickScout || {};
+    out.clickScout = delta.clickScoutChanged
+      ? {
+          ...remoteCs,
+          ...localCs,
+          serveMemory: {
+            ...(remoteCs.serveMemory || {}),
+            ...(localCs.serveMemory || {}),
+          },
+        }
+      : {
+          ...localCs,
+          ...remoteCs,
+          serveMemory: {
+            ...(localCs.serveMemory || {}),
+            ...(remoteCs.serveMemory || {}),
+          },
+        };
+  }
+
+  if (localState.gamePlan || remoteState.gamePlan) {
+    out.gamePlan = delta.gamePlanChanged
+      ? { ...(remoteState.gamePlan || {}), ...(localState.gamePlan || {}) }
+      : { ...(localState.gamePlan || {}), ...(remoteState.gamePlan || {}) };
+  }
 
   const logo = localState.logo || remoteState.logo;
   if (logo) out.logo = logo;
@@ -292,11 +326,13 @@ function buildSeedLineup(players) {
 /** Construit les noms d'équipes et effectifs initiaux pour préremplir Volley Stats. */
 export function buildInitialVolleyStatsSeed(session, homeTeam = null, awayTeam = null) {
   const players = mapTeamRoster(homeTeam, 'us');
+  const oppPlayers = mapTeamRoster(awayTeam, 'opp');
   return {
     us: String(session?.team1_name || homeTeam?.name || 'Notre équipe').trim() || 'Notre équipe',
     opp: String(session?.team2_name || awayTeam?.name || 'Adversaire').trim() || 'Adversaire',
     players,
-    oppPlayers: mapTeamRoster(awayTeam, 'opp'),
+    oppPlayers,
     lineup: buildSeedLineup(players),
+    oppLineup: buildSeedLineup(oppPlayers),
   };
 }
