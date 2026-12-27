@@ -4,6 +4,11 @@
 // Pourquoi ce garde-fou : electron-builder ignore SILENCIEUSEMENT une source
 // `extraResources` absente. Ici, le build ÉCHOUE avec la liste exacte des
 // fichiers manquants : aucune version incomplète ne peut plus être publiée.
+//
+// Piège vérifié en CI : electron-builder refuse de copier un dossier
+// `node_modules` situé à la racine de la source copiée. C'est pourquoi le
+// payload du serveur est rangé sous `server/` (voir scripts/bundle-server.mjs)
+// et que le binaire SQLite est contrôlé ici à son emplacement final.
 // ============================================================================
 
 const fs = require('node:fs');

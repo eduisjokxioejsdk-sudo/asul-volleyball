@@ -1,14 +1,22 @@
 // ============================================================================
 // Regroupe tout le backend Express/Socket.IO et ses dépendances JS en UN SEUL
-// fichier `resources/server-bundle/src/index.js` (+ `archiver.js` pour les
-// sauvegardes ZIP d'Electron), en ne conservant à part que l'extension native
-// C++ `sqlite3` (node_sqlite3.node).
+// fichier `resources/server-payload/server/src/index.js` (+ `archiver.js` pour
+// les sauvegardes ZIP d'Electron), en ne conservant à part que l'extension
+// native C++ `sqlite3` (node_sqlite3.node).
 //
 // Pourquoi : copier `server/node_modules` en vrac embarquait ~5 000 petits
 // fichiers .js hors de l'archive .asar. Sous Windows (NTFS + Windows Defender),
 // chaque mise à jour NSIS mettait 3 à 5 minutes à effacer puis réécrire ces
 // milliers de fichiers. Avec ce bundle (~13 fichiers au total), l'application
 // de la mise à jour silencieuse en arrière-plan tombe à ~2–4 secondes.
+//
+// Pourquoi le sous-dossier `server/` : electron-builder copie `extraResources`
+// avec un filtre (app-builder-lib/fileMatcher → util/filter) qui refuse un
+// dossier `node_modules` placé à la RACINE de la source copiée
+// (`relative === "node_modules"` → false). En passant par
+// `resources/server-payload` → `to: .`, le `node_modules` embarqué se retrouve
+// sous `server/node_modules` : il n'est plus à la racine, donc il est bien copié
+// dans `resources/server/node_modules` du paquet final.
 // ============================================================================
 
 import fs from 'node:fs';
@@ -21,7 +29,10 @@ const DESKTOP_DIR = path.join(__dirname, '..');
 const ROOT_DIR = path.join(DESKTOP_DIR, '..');
 const SERVER_DIR = path.join(ROOT_DIR, 'server');
 const CLIENT_DIR = path.join(ROOT_DIR, 'client');
-const OUT_DIR = path.join(DESKTOP_DIR, 'resources', 'server-bundle');
+const OUT_ROOT = path.join(DESKTOP_DIR, 'resources', 'server-payload');
+// Sous-dossier `server/` : voir l'explication en tête de fichier (filtre
+// electron-builder sur un `node_modules` racine).
+const OUT_DIR = path.join(OUT_ROOT, 'server');
 
 // Charge esbuild depuis client/node_modules (fourni par Vite, aucune dépendance à ajouter)
 const clientRequire = createRequire(path.join(CLIENT_DIR, 'package.json'));
@@ -43,8 +54,8 @@ function countFiles(dir) {
   return count;
 }
 
-console.log('[bundle-server] Nettoyage de resources/server-bundle…');
-fs.rmSync(OUT_DIR, { recursive: true, force: true });
+console.log('[bundle-server] Nettoyage de resources/server-payload…');
+fs.rmSync(OUT_ROOT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT_DIR, 'src'), { recursive: true });
 
 // 1. Bundle principal du serveur Express + Socket.IO

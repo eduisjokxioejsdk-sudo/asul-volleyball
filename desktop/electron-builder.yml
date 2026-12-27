@@ -43,8 +43,13 @@ files:
 extraResources:
   - from: ../client/dist
     to: client/dist
-  - from: resources/server-bundle
-    to: server
+  # Le payload du serveur est rangé sous un sous-dossier `server/` dans
+  # resources/server-payload : electron-builder refuse un `node_modules` placé à
+  # la racine de la source copiée (voir scripts/bundle-server.mjs). `to: .`
+  # dépose donc `server/` (src, archiver.js, package.json, node_modules) dans
+  # resources/server du paquet.
+  - from: resources/server-payload
+    to: .
   - from: resources/ffmpeg
     to: ffmpeg
   - from: resources/sync.json
