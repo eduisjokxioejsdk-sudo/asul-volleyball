@@ -1,8 +1,17 @@
 {
-  "version": "3.27.14",
+  "version": "3.27.15",
   "releasedAt": "2026-12-27",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.15",
+      "date": "2026-12-27",
+      "title": "Trajectoires : colonne Efficacité dans les tableaux (rapport cumulé et annotation)",
+      "items": [
+        "Ajout de la colonne « Efficacité » dans le tableau du rapport cumulé et sous la grille en mode annoter sur une seule fiche de trajectoire",
+        "Formules alignées sur le modèle de rapport : Service = ((# + +) − =) / TOTAL ; Attaque = (# − =) / TOTAL (affichée avec 1 décimale)"
+      ]
+    },
     {
       "version": "3.27.14",
       "date": "2026-12-27",

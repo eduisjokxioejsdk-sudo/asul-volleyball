@@ -785,8 +785,17 @@ export function shotsOfKind(shots, kind) {
 }
 
 /**
+ * Formate un taux d'efficacité en pourcentage avec 1 décimale (ex. `0.375` → `37,5 %`).
+ */
+export function formatEffPct(rate) {
+  if (rate == null || !Number.isFinite(rate)) return '—';
+  return `${(rate * 100).toFixed(1).replace('.', ',')} %`;
+}
+
+/**
  * Rapport d'un ensemble de flèches : total par type de frappe, détail par
- * notation DataVolley, points (#), continuités (+, !, 0, -), contres (/) et fautes (=).
+ * notation DataVolley, points (#), continuités (+, !, 0, -), contres (/), fautes (=)
+ * et efficacité nette (Service : ((# + +) − =) / TOTAL ; Attaque : (# − =) / TOTAL).
  */
 export function shotsReport(shots) {
   const list = shots || [];
@@ -798,6 +807,9 @@ export function shotsReport(shots) {
   const continuity = (counts['+'] || 0) + (counts['!'] || 0) + (counts['0'] || 0) + (counts['-'] || 0);
   const contree = counts['/'] || 0;
   const errors = counts['='] || 0;
+  const serveEffNum = ((serve['#'] || 0) + (serve['+'] || 0)) - (serve['='] || 0);
+  const attackEffNum = (attack['#'] || 0) - (attack['='] || 0);
+  const efficiency = total ? (serveEffNum + attackEffNum) / total : 0;
   return {
     total,
     serveTotal: sumCounts(serve),
@@ -810,6 +822,7 @@ export function shotsReport(shots) {
     errors,
     contree,
     successRate: total ? points / total : 0,
+    efficiency,
     errorRate: total ? (errors + contree) / total : 0,
   };
 }

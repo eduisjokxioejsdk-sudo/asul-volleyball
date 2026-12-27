@@ -24,6 +24,7 @@ import {
   WIN_RESULT,
   blockReboundOutcome,
   countByResult,
+  formatEffPct,
   netCordReboundOutcome,
   normalizeResultForKind,
   popupResultsFor,
@@ -37,6 +38,7 @@ import {
   serveTypeLabel,
   shotFromRow,
   shotToRow,
+  teamReport,
   updateSelectedShotsServeType,
 } from '../utils/trajectory';
 import { formatKeyLabel } from '../utils/shortcuts';
@@ -171,6 +173,7 @@ export default function TrajectoryDashboard() {
     return roster.filter((p) => withShots.has(Number(p.number)));
   }, [roster, sideShots, onlyActivePlayers]);
   const recap = useMemo(() => countByResult(sideShots), [sideShots]);
+  const summary = useMemo(() => teamReport(sideShots, roster), [sideShots, roster]);
   const legendResults = useMemo(() => resultsForKind(kind), [kind]);
   const kindLabel = kindLabelOf(kind);
 
@@ -705,6 +708,73 @@ export default function TrajectoryDashboard() {
                     />
                   );
                 })}
+              </div>
+            )}
+
+            {roster.length > 0 && (
+              <div className="report-wrap" style={{ marginTop: 18 }}>
+                <table className="report report-compact tj-report-table">
+                  <caption
+                    style={{
+                      captionSide: 'top',
+                      textAlign: 'left',
+                      padding: '0 0 8px',
+                      fontSize: 12,
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    Tableau — {kindLabel} · {sideShots.length} flèche{sideShots.length > 1 ? 's' : ''}
+                  </caption>
+                  <thead>
+                    <tr className="group-row">
+                      <th className="name">Joueur</th>
+                      {kind === 'serve' && <th>Services</th>}
+                      {kind === 'attack' && <th>Attaque</th>}
+                      <th>Total</th>
+                      {legendResults.map((r) => (
+                        <th key={r.id} style={{ color: r.color }}>{r.short}</th>
+                      ))}
+                      <th>Réussite (#)</th>
+                      <th
+                        title={
+                          kind === 'serve'
+                            ? 'Efficacité service : ((# + +) − =) / Total'
+                            : 'Efficacité attaque : (# − =) / Total'
+                        }
+                      >
+                        Efficacité
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summary.players.map((p) => (
+                      <tr key={p.player_number}>
+                        <td className="name">{p.player_number} · {p.name || `N°${p.player_number}`}</td>
+                        {kind === 'serve' && <td>{p.serveTotal}</td>}
+                        {kind === 'attack' && <td>{p.attackTotal}</td>}
+                        <td><strong>{p.total}</strong></td>
+                        {legendResults.map((r) => (
+                          <td key={r.id}>{p.counts[r.id] || ''}</td>
+                        ))}
+                        <td>{p.total ? `${Math.round(p.successRate * 100)} %` : '—'}</td>
+                        <td><strong>{p.total ? formatEffPct(p.efficiency) : '—'}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="team-row">
+                      <td className="name">Total équipe</td>
+                      {kind === 'serve' && <td>{summary.serveTotal}</td>}
+                      {kind === 'attack' && <td>{summary.attackTotal}</td>}
+                      <td><strong>{summary.total}</strong></td>
+                      {legendResults.map((r) => (
+                        <td key={r.id}>{summary.counts[r.id] || ''}</td>
+                      ))}
+                      <td>{summary.total ? `${Math.round(summary.successRate * 100)} %` : '—'}</td>
+                      <td><strong>{summary.total ? formatEffPct(summary.efficiency) : '—'}</strong></td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
             )}
           </motion.div>

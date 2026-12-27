@@ -22,6 +22,7 @@ import {
   filterShots,
   filterShotsByServeType,
   filterShotsByZone,
+  formatEffPct,
   resultsForKind,
   rosterOf,
   shotFromRow,
@@ -501,6 +502,17 @@ export default function TrajectoryTeamReport() {
                               <th key={r.id} style={{ color: r.color }}>{r.short}</th>
                             ))}
                             <th>Réussite (#)</th>
+                            <th
+                              title={
+                                kind === 'serve'
+                                  ? 'Efficacité service : ((# + +) − =) / Total'
+                                  : kind === 'attack'
+                                    ? 'Efficacité attaque : (# − =) / Total'
+                                    : 'Efficacité nette (Service : (# + + − =) · Attaque : (# − =)) / Total'
+                              }
+                            >
+                              Efficacité
+                            </th>
                           </tr>
                         </thead>
                         <tbody>
@@ -514,6 +526,7 @@ export default function TrajectoryTeamReport() {
                                 <td key={r.id}>{p.counts[r.id] || ''}</td>
                               ))}
                               <td>{p.total ? `${Math.round(p.successRate * 100)} %` : '—'}</td>
+                              <td><strong>{p.total ? formatEffPct(p.efficiency) : '—'}</strong></td>
                             </tr>
                           ))}
                         </tbody>
@@ -527,6 +540,7 @@ export default function TrajectoryTeamReport() {
                               <td key={r.id}>{summary.counts[r.id] || ''}</td>
                             ))}
                             <td>{summary.total ? `${Math.round(summary.successRate * 100)} %` : '—'}</td>
+                            <td><strong>{summary.total ? formatEffPct(summary.efficiency) : '—'}</strong></td>
                           </tr>
                         </tfoot>
                       </table>
