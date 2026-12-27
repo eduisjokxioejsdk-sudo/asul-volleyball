@@ -1,8 +1,19 @@
 {
-  "version": "3.27.12",
+  "version": "3.27.13",
   "releasedAt": "2026-12-27",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.13",
+      "date": "2026-12-27",
+      "title": "Trajectoires : terrains verticaux, UI optimisée et balles câblées au service",
+      "items": [
+        "Mode Trajectoires : les terrains s'affichent désormais à la verticale (petits côtés en haut et en bas, filet horizontal au centre) avec le camp du joueur suivi en bas qui frappe vers le haut",
+        "Interface optimisée pour le format portrait : grille multi-colonnes avec sélecteur de taille S / M / L, filtre rapide « Actifs », guide escamotable et fenêtre d'agrandissement en 2 colonnes",
+        "Services — balles câblées : ajout d'une zone transparente « BALLE CÂBLÉE » derrière le filet permettant de tracer une flèche en 3 points (départ, touche filet, point de chute) puis de choisir la notation DataVolley",
+        "Export ZIP hors-ligne aligné en présentation verticale"
+      ]
+    },
     {
       "version": "3.27.12",
       "date": "2026-12-27",

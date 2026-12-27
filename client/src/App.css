@@ -4152,26 +4152,100 @@ table.report td {
 }
 
 .tj-page .vd-main {
-  padding: 16px 24px 48px;
+  padding: 12px 20px 44px;
 }
 
 .tj-panel {
-  gap: 12px;
+  gap: 10px;
 }
 
-/* La barre reste collÃ©e en haut de la zone de dÃ©filement : les boutons
-   Services / Attaque et la lÃ©gende restent accessibles pendant qu'on descend
-   dans les terrains des joueurs. */
+/* Barre d'outils collée en haut avec fond vitré pour rester lisible en scrollant */
 .tj-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   position: sticky;
   top: 0;
-  z-index: 8;
-  padding: 8px 0;
-  background: var(--bg-deep);
+  z-index: 12;
+  padding: 8px 12px;
+  background: rgba(14, 14, 18, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+}
+
+/* Sélecteur de densité de grille (S / M / L) pour les terrains verticaux */
+.tj-density-switch {
+  display: inline-flex;
+  align-items: center;
+  background: #0d0d11;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.tj-density-btn {
+  padding: 4px 9px;
+  min-height: 26px;
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.tj-density-btn:last-child {
+  border-right: 0;
+}
+
+.tj-density-btn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.tj-density-btn.active {
+  background: var(--accent);
+  color: #09090b;
+}
+
+.tj-help-banner {
+  padding: 10px 14px;
+  background: rgba(200, 161, 101, 0.08);
+  border: 1px solid rgba(200, 161, 101, 0.3);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tj-recap-bar {
+  padding: 8px 12px;
+  background: #121217;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+}
+
+.tj-orient-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 999px;
+  background: rgba(14, 165, 233, 0.1);
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tj-chip.is-zero {
+  opacity: 0.38;
 }
 
 /* RÃ©glage du raccourci Services â†” Attaque : fenÃªtre compacte. */
@@ -4399,20 +4473,51 @@ table.report td {
   cursor: default !important;
 }
 
+/* Grille optimisée pour des terrains VERTICAUX (format portrait 9m × 18m) :
+   permet d'afficher confortablement 4 à 7 joueurs côte à côte sur un écran large. */
 .tj-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.tj-grid.tj-density-compact {
+  grid-template-columns: repeat(auto-fill, minmax(192px, 1fr));
+  gap: 10px;
+}
+
+.tj-grid.tj-density-standard {
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 12px;
+}
+
+.tj-grid.tj-density-large {
+  grid-template-columns: repeat(auto-fill, minmax(296px, 1fr));
   gap: 14px;
 }
 
 .tj-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 10px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--bg-card);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+}
+
+.tj-card:hover {
+  border-color: var(--border-hover);
+}
+
+.tj-card.readonly.is-empty {
+  opacity: 0.72;
+}
+
+.tj-card.readonly.is-empty:hover {
+  opacity: 1;
 }
 
 .tj-card.drawing {
@@ -4424,27 +4529,55 @@ table.report td {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.tj-player-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+
+.tj-submeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tj-total-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
 }
 
 .tj-number {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 26px;
-  height: 22px;
+  min-width: 28px;
+  height: 26px;
   padding: 0 6px;
-  border: 1.4px solid var(--border-hover);
-  border-radius: 999px;
-  font-size: 12px;
+  border: 1.6px solid var(--border-hover);
+  border-radius: 6px;
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.03);
+  flex-shrink: 0;
 }
 
 .tj-name {
-  flex: 1;
   min-width: 0;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.2;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4460,14 +4593,53 @@ table.report td {
 .tj-card-actions {
   display: inline-flex;
   gap: 4px;
+  flex-shrink: 0;
+}
+
+.tj-icon-btn {
+  padding: 4px 7px !important;
+  min-height: 26px !important;
+}
+
+.tj-court-stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
 }
 
 .tj-card-stats {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
+  min-height: 22px;
+}
+
+.tj-card-action-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   flex-wrap: wrap;
-  min-height: 20px;
+}
+
+.tj-card-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tj-drawing-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-soft);
+  background: rgba(200, 161, 101, 0.16);
 }
 
 .tj-hint {
@@ -4479,10 +4651,15 @@ table.report td {
   width: 100%;
   height: auto;
   display: block;
-  border-radius: 8px;
+  border-radius: 6px;
   background: rgba(21, 19, 17, 0.5);
   cursor: crosshair;
   touch-action: none;
+}
+
+.tj-court-svg.tj-court-vertical {
+  aspect-ratio: 122 / 224;
+  max-height: 460px;
 }
 
 /* Teinte du terrain selon la frappe marquÃ©e : bleutÃ© pour le service, ambrÃ©
@@ -4723,8 +4900,9 @@ table.report td {
 
 .tj-court-big {
   width: auto;
+  height: min(82vh, 760px);
   max-width: 100%;
-  max-height: 70vh;
+  max-height: 82vh;
   margin: 0 auto;
 }
 
@@ -4733,11 +4911,90 @@ table.report td {
 }
 
 .tj-zoom {
-  max-width: 1200px;
-  padding: 16px 18px;
+  max-width: 920px;
+  width: min(920px, 95vw);
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+}
+
+/* Fenêtre agrandie pensée pour le terrain vertical : terrain haut à gauche,
+   contrôles, orientation et compteurs empilés à droite. */
+.tj-zoom-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 430px) 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.tj-zoom-court-col {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #0c0c10;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 10px;
+}
+
+.tj-zoom-side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tj-zoom-head {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.tj-zoom-orientation-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.tj-orient-tag {
+  display: inline-block;
+  min-width: 46px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  margin-right: 6px;
+  border-radius: 4px;
+}
+
+.tj-orient-tag.foe {
+  background: rgba(161, 161, 170, 0.16);
+  color: #d4d4d8;
+  border: 1px solid rgba(161, 161, 170, 0.35);
+}
+
+.tj-orient-tag.own {
+  background: rgba(200, 161, 101, 0.2);
+  color: var(--accent-soft);
+  border: 1px solid rgba(200, 161, 101, 0.45);
+}
+
+@media (max-width: 760px) {
+  .tj-zoom-layout {
+    grid-template-columns: 1fr;
+  }
+  .tj-court-big {
+    height: auto;
+    max-height: 62vh;
+  }
 }
 
 .tj-create-modal {
@@ -4778,6 +5035,10 @@ table.report td {
 
 .tj-result-grid {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
 
 /* ============================================================
    Mise Ã  jour de l'application (bandeau + Â« Quoi de neuf Â»)
@@ -4947,11 +5208,6 @@ table.report td {
   gap: 10px;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
-  margin-bottom: 14px;
 }
 
 .tj-result-btn {

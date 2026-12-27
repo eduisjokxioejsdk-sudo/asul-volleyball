@@ -40,6 +40,7 @@ export const COLOR_BLUE = '#4285f4';
 export const COLOR_ORANGE = '#ff8f00';
 export const COLOR_RED = '#ea4335';
 export const BLOCK_PREVIEW_COLOR = '#f59e0b';
+export const CORD_PREVIEW_COLOR = '#38bdf8';
 
 /** Catalogue complet des notations DataVolley (union Attaque + Service). */
 export const TRAJECTORY_RESULTS = [
@@ -63,6 +64,7 @@ export const TRAJECTORY_MARKERS = [
   { key: 'slash', color: COLOR_RED },
   { key: 'eq', color: COLOR_RED },
   { key: 'block', color: BLOCK_PREVIEW_COLOR },
+  { key: 'cord', color: CORD_PREVIEW_COLOR },
 ];
 
 /** Modes d'affichage en consultation : Flèches ou HeatMap. */
@@ -126,7 +128,7 @@ export function normalizeResultForKind(result, kind = 'attack') {
 
 /** Choix proposés dans la popup directe selon le type de frappe. */
 export function popupResultsFor(kind, afterBlock = false) {
-  if (afterBlock) return BLOCK_REBOUND_RESULTS;
+  if (afterBlock) return kind === 'serve' ? SERVE_RESULTS : BLOCK_REBOUND_RESULTS;
   if (kind === 'serve') return SERVE_RESULTS;
   if (kind === 'all') return TRAJECTORY_RESULTS.map((r) => r.id);
   return POPUP_RESULTS;
@@ -224,10 +226,10 @@ export function resultIsArc(id) {
   return !!resultMeta(id).arc;
 }
 
-/** Marge (en unités = 10 cm) autour du terrain pour viser hors des lignes. */
+/** Marge (en unités = 10 cm) autour du terrain horizontal (utilisé par DataVolley). */
 export const TRAJECTORY_MARGIN = 22;
 
-/** Repère de dessin : terrain complet + zone libre, service compris. */
+/** Repère de dessin horizontal (18 m × 9 m, filet vertical) : conservé pour la compatibilité des données. */
 export const TRAJECTORY_VIEWBOX = {
   x: LEFT_X - TRAJECTORY_MARGIN,
   y: FREE - TRAJECTORY_MARGIN,
@@ -238,7 +240,7 @@ export const TRAJECTORY_VIEWBOX = {
 export const TRAJECTORY_VIEWBOX_STR =
   `${TRAJECTORY_VIEWBOX.x} ${TRAJECTORY_VIEWBOX.y} ${TRAJECTORY_VIEWBOX.w} ${TRAJECTORY_VIEWBOX.h}`;
 
-/** Repères du terrain complet, réexportés pour le rendu. */
+/** Repères du terrain horizontal en base (x = longueur 18 m, y = largeur 9 m). */
 export const TRAJECTORY_COURT = {
   x: LEFT_X,
   y: FREE,
@@ -251,16 +253,90 @@ export const TRAJECTORY_COURT = {
 };
 
 // ----------------------------------------------------------------------------
+// Orientation VERTICALE du terrain en mode Trajectoires (9 m × 18 m)
+//   • Petits côtés (lignes de fond 9 m) EN HAUT et EN BAS
+//   • Filet horizontal au centre
+//   • Camp de l'équipe suivie EN BAS (P1 arrière-droite en bas à droite, P4 avant-gauche sous le filet à gauche)
+//   • Camp adverse EN HAUT (en miroir de l'autre côté du filet)
+//   • Compatibilité totale : toutes les flèches en base restent stockées dans le
+//     repère canonique (x ∈ [LEFT_X..RIGHT_X], y ∈ [FREE..FREE+90]) et sont
+//     projetées à la volée via `toVerticalView` / `fromVerticalView` (rotation -90°).
+// ----------------------------------------------------------------------------
+
+export const VERTICAL_MARGIN_X = 16;
+export const VERTICAL_MARGIN_Y = 22;
+
+/** Repères du terrain vertical (largeur 9 m = 90 u, hauteur 18 m = 180 u, filet horizontal). */
+export const TRAJECTORY_VERTICAL_COURT = {
+  x: FREE,                  // 5
+  y: LEFT_X,                // 5
+  w: M * U,                 // 90 (largeur 9 m : gauche → droite)
+  h: RIGHT_X - LEFT_X,      // 180 (longueur 18 m : haut → bas)
+  left: FREE,               // 5
+  right: FREE + M * U,      // 95
+  top: LEFT_X,              // 5 (ligne de fond adverse en haut)
+  netY: NET_X,              // 95 (filet horizontal au milieu)
+  bottom: RIGHT_X,          // 185 (ligne de fond de l'équipe suivie en bas)
+  attack: ATTACK,           // 30 (lignes des 3 m à netY ± 30)
+};
+
+/** ViewBox SVG vertical : 122 × 224 unités (ratio portrait naturel d'un terrain de volley). */
+export const TRAJECTORY_VERTICAL_VIEWBOX = {
+  x: TRAJECTORY_VERTICAL_COURT.x - VERTICAL_MARGIN_X,
+  y: TRAJECTORY_VERTICAL_COURT.y - VERTICAL_MARGIN_Y,
+  w: TRAJECTORY_VERTICAL_COURT.w + VERTICAL_MARGIN_X * 2,
+  h: TRAJECTORY_VERTICAL_COURT.h + VERTICAL_MARGIN_Y * 2,
+};
+
+export const TRAJECTORY_VERTICAL_VIEWBOX_STR =
+  `${TRAJECTORY_VERTICAL_VIEWBOX.x} ${TRAJECTORY_VERTICAL_VIEWBOX.y} ${TRAJECTORY_VERTICAL_VIEWBOX.w} ${TRAJECTORY_VERTICAL_VIEWBOX.h}`;
+
+const CANONICAL_SUM = LEFT_X + RIGHT_X; // 190
+
+/**
+ * Projette un point du repère canonique (gauche → droite) vers le terrain vertical (bas → haut) :
+ *   • Équipe suivie (x < 95) → moitié BASSE (vy > 95), avec P4 à gauche (vx = 20) et P1/P2 à droite (vx = 80).
+ *   • Adversaire (x > 95)    → moitié HAUTE (vy < 95).
+ */
+export function toVerticalView(point) {
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  return {
+    x: r1(point.y),
+    y: r1(CANONICAL_SUM - point.x),
+  };
+}
+
+/** Inverse exact de `toVerticalView` : point cliqué sur le SVG vertical → repère canonique de stockage. */
+export function fromVerticalView(vPoint) {
+  if (!vPoint || !Number.isFinite(vPoint.x) || !Number.isFinite(vPoint.y)) return null;
+  return {
+    x: r1(CANONICAL_SUM - vPoint.y),
+    y: r1(vPoint.x),
+  };
+}
+
+/** Projette un rectangle (zone de bloc, cadre de sélection, cellule HeatMap) vers le SVG vertical. */
+export function rectToVerticalView(rect) {
+  if (!rect) return null;
+  return {
+    x: r1(rect.y),
+    y: r1(CANONICAL_SUM - (rect.x + rect.w)),
+    w: r1(rect.h),
+    h: r1(rect.w),
+  };
+}
+
+// ----------------------------------------------------------------------------
 // Géométrie du filet et de la zone de bloc
 // ----------------------------------------------------------------------------
 
 /** Épaisseur de tolérance du filet côté adverse (1,5 unité = 15 cm). */
 export const NET_FAULT_OVERHANG = 1.5;
-/** Tolérance du filet au service (2,2 unités = 22 cm). */
-export const NET_SERVE_OVERHANG = 2.2;
-/** Décalage de la zone de bloc derrière le filet (côté adverse). */
+/** Tolérance du filet au service (1,5 unité = 15 cm, alignée sur la zone de balle câblée). */
+export const NET_SERVE_OVERHANG = NET_FAULT_OVERHANG;
+/** Décalage de la zone de bloc / balle câblée derrière le filet (côté adverse). */
 export const BLOCK_ZONE_OFFSET = NET_FAULT_OVERHANG;
-/** Profondeur de la zone de bloc côté adverse (11,5 unités = 1,15 m). */
+/** Profondeur de la zone de bloc / balle câblée côté adverse (11,5 unités = 1,15 m). */
 export const BLOCK_ZONE_DEPTH = 11.5;
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -272,9 +348,10 @@ export function attackOriginSide(start) {
 }
 
 /**
- * Rectangle SVG de la zone de bloc adverse selon le côté de départ de l'attaque.
- * Pour un attaquant à gauche (`fromSide === 'left'`), le bloc est juste derrière
- * le filet dans le camp droit (`NET_X + 1.5` à `NET_X + 13`).
+ * Rectangle SVG de la zone de bloc (attaque) ou de balle câblée (service qui touche
+ * la bande du filet avant de passer de l'autre côté) selon le côté de départ.
+ * Pour un joueur en bas / à gauche (`fromSide === 'left'`), la zone est juste derrière
+ * le filet dans le camp adverse (`NET_X + 1.5` à `NET_X + 13`).
  */
 export function blockZoneRect(fromSide = 'left') {
   const x = fromSide === 'right'
@@ -288,7 +365,10 @@ export function blockZoneRect(fromSide = 'left') {
   };
 }
 
-/** Vrai si `point` tombe dans la zone de bloc adverse pour une attaque partie de `start`. */
+/** Alias sémantique pour la zone de balle câblée au service (même géométrie que le bloc). */
+export const netCordZoneRect = blockZoneRect;
+
+/** Vrai si `point` tombe dans la zone de bloc (attaque) ou de balle câblée (service). */
 export function isPointInBlockZone(point, start = null) {
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
   const rect = blockZoneRect(attackOriginSide(start));
@@ -300,7 +380,9 @@ export function isPointInBlockZone(point, start = null) {
   );
 }
 
-/** Vrai si le curseur approche ou survole la zone de bloc (pour afficher l'aperçu transparent). */
+export const isPointInNetCordZone = isPointInBlockZone;
+
+/** Vrai si le curseur approche ou survole la zone de bloc / balle câblée (aperçu transparent). */
 export function isPointNearBlockZone(point, start = null, margin = 5) {
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
   const rect = blockZoneRect(attackOriginSide(start));
@@ -311,6 +393,8 @@ export function isPointNearBlockZone(point, start = null, margin = 5) {
     point.y <= rect.y + rect.h + margin
   );
 }
+
+export const isPointNearNetCordZone = isPointNearBlockZone;
 
 /**
  * Vrai si le 2e point d'une frappe (dans les limites du terrain) échoue dans le
@@ -339,7 +423,9 @@ export function isHoveringNetBand(point, start = null, kind = 'attack') {
  * Décision au 2e clic d'une flèche (`start` → `end`) selon le type de frappe :
  *   • hors des lignes → `{ type: 'auto', result: '=', reason: 'out' }`
  *   • dans le filet / non franchi → `{ type: 'auto', result: '=', reason: 'net' }`
- *   • dans la zone de bloc (attaque uniquement) → `{ type: 'block' }` (demande un 3e point)
+ *   • dans la zone transparente derrière le filet :
+ *       - attaque → `{ type: 'block' }` (touche au bloc → 3e point)
+ *       - service → `{ type: 'net_cord' }` (balle câblée qui touche le filet → 3e point puis notation)
  *   • dans le terrain adverse → `{ type: 'popup', choices }`
  */
 export function landingOutcome(start, end, kind = 'attack') {
@@ -353,11 +439,14 @@ export function landingOutcome(start, end, kind = 'attack') {
   if (kind === 'attack' && isPointInBlockZone(end, start)) {
     return { type: 'block' };
   }
+  if (kind === 'serve' && isPointInNetCordZone(end, start)) {
+    return { type: 'net_cord' };
+  }
   return { type: 'popup', choices: popupResultsFor(kind, false) };
 }
 
 /**
- * Décision au 3e clic après une touche au bloc (`start` → `via` → `end`) :
+ * Décision au 3e clic après une touche au bloc (`start` → `via` → `end`) en ATTAQUE :
  *   • 3e point hors des lignes (OUT) → `{ type: 'auto', result: '#' }` (bloc-out gagnant, vert)
  *   • 3e point dans le terrain → `{ type: 'popup', choices: ['+', '0', '/'] }`
  */
@@ -370,18 +459,51 @@ export function blockReboundOutcome(end) {
 }
 
 /**
- * Position dans le repère SVG (unités du terrain) d'un clic sur le terrain.
- * Le SVG est rendu avec `width:100% ; height:auto`, donc son ratio suit celui
- * du viewBox : la conversion est une simple règle de trois.
+ * Décision au 3e clic après une balle câblée au SERVICE (`start` → `via` au filet → `end`) :
+ *   • 3e point hors des lignes ou resté du mauvais côté du filet → `{ type: 'auto', result: '=' }` (faute, rouge)
+ *   • 3e point retombé dans le terrain adverse → `{ type: 'popup', choices: SERVE_RESULTS }` (#, +, !, 0, -, =)
  */
-export function svgPointFromEvent(element, event) {
+export function netCordReboundOutcome(end, start = null) {
+  if (!end) return null;
+  if (!insideCourt(end)) {
+    return { type: 'auto', result: FAULT_RESULT, reason: 'out' };
+  }
+  const fromLeft = attackOriginSide(start) === 'left';
+  const crossedNet = fromLeft ? end.x > NET_X : end.x < NET_X;
+  if (!crossedNet) {
+    return { type: 'auto', result: FAULT_RESULT, reason: 'net' };
+  }
+  return { type: 'popup', choices: SERVE_RESULTS };
+}
+
+/**
+ * Position dans le repère SVG (unités canoniques du terrain) d'un clic sur le terrain.
+ * Supporte `orientation === 'vertical'` (nouveau terrain portrait : bas → haut)
+ * et `orientation === 'horizontal'` (repère historique : gauche → droite).
+ * Tient également compte du `preserveAspectRatio="xMidYMid meet"` si le conteneur
+ * SVG a une boîte légèrement différente du ratio du viewBox.
+ */
+export function svgPointFromEvent(element, event, orientation = 'horizontal') {
   if (!element || !event) return null;
   const rect = typeof element.getBoundingClientRect === 'function' ? element.getBoundingClientRect() : null;
   if (!rect || !rect.width || !rect.height) return null;
-  const vb = TRAJECTORY_VIEWBOX;
-  const x = vb.x + ((event.clientX - rect.left) / rect.width) * vb.w;
-  const y = vb.y + ((event.clientY - rect.top) / rect.height) * vb.h;
-  return { x: r1(x), y: r1(y) };
+  const isVert = orientation === 'vertical';
+  const vb = isVert ? TRAJECTORY_VERTICAL_VIEWBOX : TRAJECTORY_VIEWBOX;
+
+  // Calcul exact tenant compte d'éventuelles marges preserveAspectRatio="xMidYMid meet"
+  const scale = Math.min(rect.width / vb.w, rect.height / vb.h);
+  const renderedW = vb.w * scale;
+  const renderedH = vb.h * scale;
+  const offsetX = rect.left + (rect.width - renderedW) / 2;
+  const offsetY = rect.top + (rect.height - renderedH) / 2;
+
+  const vx = vb.x + ((event.clientX - offsetX) / (renderedW || 1)) * vb.w;
+  const vy = vb.y + ((event.clientY - offsetY) / (renderedH || 1)) * vb.h;
+
+  if (isVert) {
+    return fromVerticalView({ x: vx, y: vy });
+  }
+  return { x: r1(vx), y: r1(vy) };
 }
 
 /** Issue automatique simple d'un point d'arrivée ('=' hors des lignes, sinon null). */

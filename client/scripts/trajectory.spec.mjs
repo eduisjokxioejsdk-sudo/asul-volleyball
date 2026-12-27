@@ -14,6 +14,8 @@ import {
   TRAJECTORY_KINDS,
   TRAJECTORY_MARGIN,
   TRAJECTORY_RESULTS,
+  TRAJECTORY_VERTICAL_COURT,
+  TRAJECTORY_VERTICAL_VIEWBOX,
   TRAJECTORY_VIEWBOX,
   blockReboundOutcome,
   blockZoneRect,
@@ -22,14 +24,18 @@ import {
   emptyCounts,
   filterShots,
   filterShotsByServeType,
+  fromVerticalView,
   isPointInBlockZone,
   isPointInNet,
+  isPointInNetCordZone,
   isResultForKind,
   landingOutcome,
   landingResult,
+  netCordReboundOutcome,
   normalizeRect,
   normalizeResultForKind,
   popupResultsFor,
+  rectToVerticalView,
   regroupShotsToStart,
   removeSelectedShots,
   resultColor,
@@ -46,6 +52,7 @@ import {
   shotsReport,
   straightPath,
   svgPointFromEvent,
+  toVerticalView,
 } from '../src/utils/trajectory.js';
 import { insideCourt } from '../src/utils/courtGeometry.js';
 
@@ -143,8 +150,10 @@ check('service trop court (avant le filet) : = automatique', landingOutcome(star
 const bRect = blockZoneRect('left');
 const inBlockPoint = { x: bRect.x + bRect.w / 2, y: 35 };
 check('point dans la zone de bloc adverse détecté', isPointInBlockZone(inBlockPoint, startAtk) === true);
+check('point dans la zone de balle câblée au service détecté', isPointInNetCordZone(inBlockPoint, startSrv) === true);
 check('attaque dans le bloc -> déclenche le tracé du 3e point', landingOutcome(startAtk, inBlockPoint, 'attack')?.type === 'block');
-check('service au même endroit -> pas de bloc au service (popup service)', landingOutcome(startSrv, inBlockPoint, 'serve')?.type === 'popup');
+check('service dans la zone derrière le filet (balle câblée) -> déclenche le tracé du 3e point', landingOutcome(startSrv, inBlockPoint, 'serve')?.type === 'net_cord');
+check('service franc au-delà de la zone du filet -> popup service directe', landingOutcome(startSrv, { x: 145, y: 40 }, 'serve')?.type === 'popup');
 check('attaque franche dans le terrain adverse -> popup attaque', landingOutcome(startAtk, { x: 145, y: 40 }, 'attack')?.type === 'popup');
 
 // Attaque depuis la droite vers la gauche (symétrie)
@@ -163,6 +172,14 @@ check('3e point OUT (côté attaquant) -> # automatique (flèche verte)', rebOut
 check('3e point OUT (côté défense) -> # automatique (flèche verte)', rebOutRight.type === 'auto' && rebOutRight.result === '#');
 check('3e point dans le terrain (camp attaquant) -> choix +, 0 ou /', rebInAttackerSide.type === 'popup' && rebInAttackerSide.choices.join(',') === '+,0,/');
 check('3e point dans le terrain (camp adverse) -> choix +, 0 ou /', rebInOpponentSide.type === 'popup' && rebInOpponentSide.choices.join(',') === '+,0,/');
+
+console.log('\n== Balle câblée au service (3e point après touche du filet) ==');
+const cordInOpp = netCordReboundOutcome({ x: 135, y: 45 }, startSrv);
+const cordOut = netCordReboundOutcome({ x: 195, y: 45 }, startSrv);
+const cordOwnSide = netCordReboundOutcome({ x: 85, y: 45 }, startSrv);
+check('3e point balle câblée dans le camp adverse -> popup notations service (#, +, !, 0, -, =)', cordInOpp.type === 'popup' && cordInOpp.choices.join(',') === '#,+,!,0,-,=');
+check('3e point balle câblée OUT -> = automatique (faute)', cordOut.type === 'auto' && cordOut.result === '=');
+check('3e point balle câblée retombée de son propre côté -> = automatique (non passée)', cordOwnSide.type === 'auto' && cordOwnSide.result === '=');
 
 console.log('\n== Tracés, sélection, regroupement et suppression ==');
 const from = { x: 95, y: 80 };
@@ -183,6 +200,29 @@ const fakeEl = {
 const centre = svgPointFromEvent(fakeEl, { clientX: TRAJECTORY_VIEWBOX.w, clientY: TRAJECTORY_VIEWBOX.h });
 check('clic au centre de l’écran = centre du filet', centre.x === 95 && centre.y === 50);
 check('marge autour du terrain conservée', TRAJECTORY_MARGIN === 22);
+
+console.log('\n== Orientation verticale du terrain (9 m × 18 m, bas → haut) ==');
+check('largeur verticale = 9 m (90 u) < hauteur verticale = 18 m (180 u)', TRAJECTORY_VERTICAL_COURT.w === 90 && TRAJECTORY_VERTICAL_COURT.h === 180);
+check('filet horizontal au centre (netY = 95)', TRAJECTORY_VERTICAL_COURT.netY === 95);
+const vHomeP1 = toVerticalView({ x: 20, y: 80 }); // Arrière-droit équipe suivie
+const vHomeP4 = toVerticalView({ x: 80, y: 20 }); // Avant-gauche équipe suivie
+const vFoeBack = toVerticalView({ x: 170, y: 50 }); // Fond adverse
+check('équipe suivie placée en BAS (vy > filet), P1 à droite et P4 à gauche sous le filet', vHomeP1.y > 95 && vHomeP1.x === 80 && vHomeP4.y > 95 && vHomeP4.y < vHomeP1.y && vHomeP4.x === 20);
+check('camp adverse placé en HAUT (vy < filet)', vFoeBack.y < 95);
+const roundTripPt = fromVerticalView(vHomeP4);
+check('aller-retour toVerticalView ↔ fromVerticalView exact', roundTripPt.x === 80 && roundTripPt.y === 20);
+const vBlock = rectToVerticalView(blockZoneRect('left'));
+check('zone de bloc projetée horizontalement juste au-dessus du filet', vBlock.w === 90 && vBlock.y + vBlock.h < 95);
+const fakeVertEl = {
+  getBoundingClientRect: () => ({
+    left: 0,
+    top: 0,
+    width: TRAJECTORY_VERTICAL_VIEWBOX.w * 2,
+    height: TRAJECTORY_VERTICAL_VIEWBOX.h * 2,
+  }),
+};
+const vCentre = svgPointFromEvent(fakeVertEl, { clientX: TRAJECTORY_VERTICAL_VIEWBOX.w, clientY: TRAJECTORY_VERTICAL_VIEWBOX.h }, 'vertical');
+check('clic au centre du terrain vertical = centre du filet (95 ; 50)', vCentre.x === 95 && vCentre.y === 50);
 
 const zone = normalizeRect({ x: 40, y: 30 }, { x: 10, y: 60 });
 const flecheDroite = { start: { x: 0, y: 40 }, end: { x: 100, y: 40 }, result: '#' };

@@ -53,6 +53,8 @@ export default function TrajectoryTeamReport() {
   const [excludedMatchIds, setExcludedMatchIds] = useState([]);
   const [flash, setFlash] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [gridDensity, setGridDensity] = useState('standard');
+  const [onlyActivePlayers, setOnlyActivePlayers] = useState(false);
 
   const flashTimer = useRef(null);
 
@@ -214,7 +216,7 @@ export default function TrajectoryTeamReport() {
     <div className="video-dashboard tj-page">
       <div className="vd-workspace">
         <nav className="video-tabs dv-nav">
-          <motion.button className="back-btn" onClick={() => navigate('/dashboard')} whileHover={{ x: -2 }} whileTap={{ scale: 0.98 }}>←</motion.button>
+          <motion.button className="back-btn" onClick={() => navigate('/trajectories')} whileHover={{ x: -2 }} whileTap={{ scale: 0.98 }} title="Retour aux fiches de trajectoires">←</motion.button>
           <div className="dv-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <PancakeLogo size={18} />
             <strong>Rapport cumulé — {teamName}</strong>
@@ -300,6 +302,33 @@ export default function TrajectoryTeamReport() {
                 onToggle={toggleResult}
                 onSetAll={setHidden}
               />
+              <div className="tj-density-switch" role="group" aria-label="Taille des terrains">
+                {[
+                  { id: 'compact', label: 'S', title: 'Grille compacte' },
+                  { id: 'standard', label: 'M', title: 'Grille équilibrée' },
+                  { id: 'large', label: 'L', title: 'Grands terrains' },
+                ].map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className={`tj-density-btn ${gridDensity === d.id ? 'active' : ''}`}
+                    onClick={() => setGridDensity(d.id)}
+                    title={d.title}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+              {shownShots.length > 0 && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${onlyActivePlayers ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setOnlyActivePlayers((v) => !v)}
+                  title="Afficher uniquement les joueurs avec flèches"
+                >
+                  Actifs
+                </button>
+              )}
             </div>
 
             {flash && <div className={`live-msg ${flash.ok ? 'ok' : 'err'}`}>{flash.text}</div>}
@@ -511,8 +540,10 @@ export default function TrajectoryTeamReport() {
                         </button>
                       </div>
                     ) : (
-                      <div className="tj-grid">
-                        {summary.players.map((p) => (
+                      <div className={`tj-grid tj-density-${gridDensity}`}>
+                        {summary.players
+                          .filter((p) => !onlyActivePlayers || shownShots.some((s) => Number(s.player_number) === p.player_number))
+                          .map((p) => (
                           <TrajectoryCourt
                             key={`${kind}-${p.player_number}`}
                             player={{ number: p.player_number, name: p.name, role: p.role }}

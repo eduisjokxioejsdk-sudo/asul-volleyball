@@ -85,6 +85,8 @@ export default function TrajectoryView({ user }) {
   const [videoClipModal, setVideoClipModal] = useState(null);
   const clipPlayerRef = useRef(null);
   const [blink, setBlink] = useState(true);
+  const [gridDensity, setGridDensity] = useState('standard'); // 'compact' | 'standard' | 'large'
+  const [onlyActivePlayers, setOnlyActivePlayers] = useState(false);
 
   const loadedRef = useRef(false);
   const dirtyRef = useRef(false);
@@ -204,6 +206,11 @@ export default function TrajectoryView({ user }) {
     [sideShots, zone, side, serveType]
   );
   const shownShots = useMemo(() => filterShots(zoneShots, hidden), [zoneShots, hidden]);
+  const visibleRoster = useMemo(() => {
+    if (!onlyActivePlayers) return roster;
+    const withShots = new Set(shownShots.map((s) => Number(s.player_number)));
+    return roster.filter((p) => withShots.has(Number(p.number)));
+  }, [roster, shownShots, onlyActivePlayers]);
   const totalByNotation = useMemo(() => countByResult(zoneShots), [zoneShots]);
   const filterResults = useMemo(() => resultsForKind(kind), [kind]);
   const kindLabel = kindLabelOf(kind);
@@ -325,7 +332,7 @@ export default function TrajectoryView({ user }) {
     <div className="video-dashboard tj-page">
       <div className="vd-workspace">
         <nav className="video-tabs dv-nav">
-          <motion.button className="back-btn" onClick={() => navigate('/dashboard')} whileHover={{ x: -2 }} whileTap={{ scale: 0.98 }}>←</motion.button>
+          <motion.button className="back-btn" onClick={() => navigate('/trajectories')} whileHover={{ x: -2 }} whileTap={{ scale: 0.98 }} title="Retour aux fiches de trajectoires">←</motion.button>
           <div className="dv-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <PancakeLogo size={18} />
             <strong>{match.name}</strong>
@@ -439,6 +446,33 @@ export default function TrajectoryView({ user }) {
                 onToggle={toggleResult}
                 onSetAll={setHidden}
               />
+              <div className="tj-density-switch" role="group" aria-label="Taille des terrains">
+                {[
+                  { id: 'compact', label: 'S', title: 'Grille compacte (6–7 terrains par ligne)' },
+                  { id: 'standard', label: 'M', title: 'Grille équilibrée (4–5 terrains par ligne)' },
+                  { id: 'large', label: 'L', title: 'Grands terrains confortables (3–4 par ligne)' },
+                ].map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className={`tj-density-btn ${gridDensity === d.id ? 'active' : ''}`}
+                    onClick={() => setGridDensity(d.id)}
+                    title={d.title}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+              {sideShots.length > 0 && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${onlyActivePlayers ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setOnlyActivePlayers((v) => !v)}
+                  title="Masquer les joueurs sans flèche affichée"
+                >
+                  Actifs ({new Set(shownShots.map((s) => Number(s.player_number))).size}/{roster.length})
+                </button>
+              )}
               <button
                 className="btn btn-secondary btn-sm"
                 onClick={() => setShowShortcuts(true)}
@@ -450,16 +484,14 @@ export default function TrajectoryView({ user }) {
 
             {flash && <div className={`live-msg ${flash.ok ? 'ok' : 'err'}`}>{flash.text}</div>}
 
-            <p className="dv-hint">
-              {displayMode === 'heatmap'
-                ? 'Mode HeatMap : visualisez la densité thermique des zones d’impact de chaque joueur (du bleu au rouge vif) et le pourcentage par zone. Cliquez sur les notations DataVolley ci-dessous pour filtrer la HeatMap par résultat (ex. uniquement # ou =).'
-                : 'Mode Flèches : cliquez sur une notation DataVolley ci-dessous pour filtrer instantanément les trajectoires affichées. Glissez sur un terrain (ou cliquez sur une flèche) pour sélectionner, regrouper ou supprimer des flèches.'}
-            </p>
-
             {/* Barre de consultation rapide par notations DataVolley */}
-            <div className="tj-recap">
+            <div className="tj-recap tj-recap-bar">
               <span className="tj-recap-label">
-                {kindLabel} — {currentName} · {shownShots.length} / {zoneShots.length} {displayMode === 'heatmap' ? 'impact' : 'flèche'}{shownShots.length > 1 ? 's' : ''}
+                {kindLabel} — {currentName} · <strong>{shownShots.length}</strong> / {zoneShots.length} {displayMode === 'heatmap' ? 'impact' : 'flèche'}{shownShots.length > 1 ? 's' : ''}
+              </span>
+
+              <span className="tj-orient-pill" title="Orientation verticale : l'équipe consultée est en bas et frappe vers le haut">
+                BAS ▲ {currentName} → HAUT {opponentName || 'Adversaire'}
               </span>
 
               <button
@@ -515,15 +547,22 @@ export default function TrajectoryView({ user }) {
               <div className="tj-empty">
                 <p>Aucun joueur dans l’effectif de <strong>{currentName}</strong>.</p>
                 <p className="dv-hint">
-                  Ajoutez les joueurs (n°, nom, rôle) dans l’onglet Équipes : ils apparaîtront ici, un terrain par joueur.
+                  Ajoutez les joueurs (n°, nom, rôle) dans l’onglet Équipes : ils apparaîtront ici, un terrain vertical par joueur.
                 </p>
                 <button className="btn btn-secondary" onClick={() => navigate('/teams')}>
                   <Users size={14} /> Ouvrir les équipes
                 </button>
               </div>
+            ) : visibleRoster.length === 0 ? (
+              <div className="tj-empty">
+                <p>Aucun joueur n’a de trajectoire correspondant aux filtres actuels.</p>
+                <button className="btn btn-secondary btn-sm" onClick={() => setOnlyActivePlayers(false)}>
+                  Afficher tout l’effectif ({roster.length})
+                </button>
+              </div>
             ) : (
-              <div className="tj-grid">
-                {roster.map((player) => (
+              <div className={`tj-grid tj-density-${gridDensity}`}>
+                {visibleRoster.map((player) => (
                   <TrajectoryCourt
                     key={`${side}-${kind}-${player.number}`}
                     player={player}

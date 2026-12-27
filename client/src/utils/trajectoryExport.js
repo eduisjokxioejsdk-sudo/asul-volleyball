@@ -151,7 +151,7 @@ body { font-family: var(--font-body); background: var(--bg-deep); color: var(--t
 .tj-notation-pill.active { border-color: var(--accent); color: var(--text-primary); background: rgba(200,150,92,0.16); }
 .tj-notation-pill.muted { opacity: 0.45; }
 
-.tj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.tj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 12px; align-items: start; }
 .tj-card { display: flex; flex-direction: column; gap: 8px; background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 10px; }
 .tj-card.tj-kind-serve { border-top: 3px solid rgba(88, 124, 172, 0.65); }
 .tj-card.tj-kind-attack { border-top: 3px solid rgba(200, 150, 92, 0.65); }
@@ -175,7 +175,7 @@ body { font-family: var(--font-body); background: var(--bg-deep); color: var(--t
 .tj-kind-attack .tj-court-field { fill: rgba(200, 150, 92, 0.1); }
 .tj-court-kind { fill: #9fb4d0; letter-spacing: 0.6px; }
 .tj-kind-attack .tj-court-kind { fill: var(--accent-soft); }
-.tj-court-big { width: 100%; }
+.tj-court-big { width: auto; height: min(82vh, 740px); max-width: 100%; margin: 0 auto; display: block; }
 
 .tj-sel-rect { fill: rgba(192, 38, 255, 0.16); stroke: #c026ff; stroke-width: 0.8; stroke-dasharray: 3 2; pointer-events: none; }
 .tj-sel-count { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #c026ff; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; color: #ecc0ff; background: rgba(192, 38, 255, 0.2); }
@@ -183,7 +183,7 @@ body { font-family: var(--font-body); background: var(--bg-deep); color: var(--t
 
 .tj-zoom-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 100; }
 .tj-zoom-overlay[hidden] { display: none; }
-.tj-zoom { background: var(--bg-primary); border: 1px solid var(--border-hover); border-radius: var(--radius-lg); padding: 16px 18px; width: min(1100px, 96vw); max-height: 92vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.tj-zoom { background: var(--bg-primary); border: 1px solid var(--border-hover); border-radius: var(--radius-lg); padding: 16px 18px; width: min(640px, 96vw); max-height: 94vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
 
 .tj-foot { margin-top: 24px; color: var(--text-muted); font-size: 12px; text-align: center; }
 @media (max-width: 720px) { .tj-grid { grid-template-columns: 1fr; } }
@@ -239,16 +239,17 @@ export const VIEWER_JS = `(function () {
     return { short: '=', label: '= — Faute (out / filet)', color: '#ea4335', marker: 'eq', arc: false };
   }
 
-  // ---- Géométrie du terrain (1 unité = 10 cm) ----------------------------
+  // ---- Géométrie du terrain VERTICAL (1 unité = 10 cm, 9 m × 18 m) -------
   var U = 10, M = 9, FREE = 5;
   var LEFT_X = FREE;
   var NET_X = FREE + M * U;
   var RIGHT_X = FREE + M * 2 * U;
   var ATTACK = 3 * U;
   var ATTACK_M = 3;
-  var MARGIN = 22;
-  var VIEWBOX = { x: LEFT_X - MARGIN, y: FREE - MARGIN, w: (RIGHT_X - LEFT_X) + MARGIN * 2, h: M * U + MARGIN * 2 };
-  var COURT = { x: LEFT_X, y: FREE, w: RIGHT_X - LEFT_X, h: M * U, netX: NET_X, attack: ATTACK, top: FREE, bottom: FREE + M * U };
+  var CANON_SUM = LEFT_X + RIGHT_X; // 190
+  var MARGIN_X = 16, MARGIN_Y = 22;
+  var VCOURT = { x: FREE, y: LEFT_X, w: M * U, h: RIGHT_X - LEFT_X, left: FREE, right: FREE + M * U, top: LEFT_X, netY: NET_X, bottom: RIGHT_X, attack: ATTACK };
+  var VIEWBOX = { x: VCOURT.x - MARGIN_X, y: VCOURT.y - MARGIN_Y, w: VCOURT.w + MARGIN_X * 2, h: VCOURT.h + MARGIN_Y * 2 };
   var ZONE_CELLS = { 4: [7.5, 1.5], 3: [7.5, 4.5], 2: [7.5, 7.5], 7: [4.5, 1.5], 8: [4.5, 4.5], 9: [4.5, 7.5], 5: [1.5, 1.5], 6: [1.5, 4.5], 1: [1.5, 7.5] };
   var ARC_BULGE = 32;
   var COURT_MID_Y = FREE + (M * U) / 2;
@@ -256,6 +257,9 @@ export const VIEWER_JS = `(function () {
   var seq = 0;
 
   function r1(v) { return Math.round(v * 10) / 10; }
+  function toVert(p) { return { x: r1(p.y), y: r1(CANON_SUM - p.x) }; }
+  function fromVert(vp) { return { x: r1(CANON_SUM - vp.y), y: r1(vp.x) }; }
+  function rectToVert(rc) { return { x: r1(rc.y), y: r1(CANON_SUM - (rc.x + rc.w)), w: r1(rc.h), h: r1(rc.w) }; }
   function xyFrom(depth, width, side) {
     if (side === 'left') return { x: LEFT_X + depth * U, y: FREE + width * U };
     return { x: RIGHT_X - depth * U, y: FREE + (M - width) * U };
@@ -278,11 +282,13 @@ export const VIEWER_JS = `(function () {
     return 'M ' + r1(from.x) + ' ' + r1(from.y) + ' Q ' + r1(c.x) + ' ' + r1(c.y) + ' ' + r1(to.x) + ' ' + r1(to.y);
   }
   function shotPath(shot) {
+    var vs = toVert(shot.start), ve = toVert(shot.end);
     if (shot.via && isFinite(shot.via.x) && isFinite(shot.via.y)) {
-      return 'M ' + r1(shot.start.x) + ' ' + r1(shot.start.y) + ' L ' + r1(shot.via.x) + ' ' + r1(shot.via.y) + ' L ' + r1(shot.end.x) + ' ' + r1(shot.end.y);
+      var vv = toVert(shot.via);
+      return 'M ' + r1(vs.x) + ' ' + r1(vs.y) + ' L ' + r1(vv.x) + ' ' + r1(vv.y) + ' L ' + r1(ve.x) + ' ' + r1(ve.y);
     }
     var meta = resultMeta(shot.result, shot.kind);
-    return meta && meta.arc ? arcPath(shot.start, shot.end) : straightPath(shot.start, shot.end);
+    return meta && meta.arc ? arcPath(vs, ve) : straightPath(vs, ve);
   }
 
   // ---- HeatMap thermique -------------------------------------------------
@@ -313,7 +319,8 @@ export const VIEWER_JS = `(function () {
       for (var x = VIEWBOX.x; x < VIEWBOX.x + VIEWBOX.w; x += step) {
         var cx = x + step / 2, sum = 0;
         for (var i = 0; i < shots.length; i += 1) {
-          var dx = cx - shots[i].end.x, dy = cy - shots[i].end.y, dSq = dx * dx + dy * dy;
+          var ve = toVert(shots[i].end);
+          var dx = cx - ve.x, dy = cy - ve.y, dSq = dx * dx + dy * dy;
           if (dSq <= cutSq) sum += Math.exp(-dSq / twoSigmaSq);
         }
         if (sum > 0.02) { raw.push({ x: r1(x), y: r1(y), v: sum }); if (sum > maxD) maxD = sum; }
@@ -482,7 +489,7 @@ export const VIEWER_JS = `(function () {
     if (isHeat) out.push('<filter id="' + mid + '-hb" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="2.6"></feGaussianBlur></filter>');
     out.push('</defs>');
     out.push('<rect class="tj-court-free" x="' + VIEWBOX.x + '" y="' + VIEWBOX.y + '" width="' + VIEWBOX.w + '" height="' + VIEWBOX.h + '" rx="4"></rect>');
-    out.push('<rect class="tj-court-field" x="' + COURT.x + '" y="' + COURT.y + '" width="' + COURT.w + '" height="' + COURT.h + '" stroke="none"></rect>');
+    out.push('<rect class="tj-court-field" x="' + VCOURT.x + '" y="' + VCOURT.y + '" width="' + VCOURT.w + '" height="' + VCOURT.h + '" stroke="none"></rect>');
     if (isHeat && shots.length > 0) {
       var cells = computeHeatmap(shots);
       out.push('<g filter="url(#' + mid + '-hb)">');
@@ -491,41 +498,44 @@ export const VIEWER_JS = `(function () {
       });
       out.push('</g>');
     }
-    out.push('<rect x="' + COURT.x + '" y="' + COURT.y + '" width="' + COURT.w + '" height="' + COURT.h + '" fill="none" stroke="#e8e0d5" stroke-width="1.2"></rect>');
-    out.push('<line x1="' + (COURT.netX - COURT.attack) + '" y1="' + COURT.top + '" x2="' + (COURT.netX - COURT.attack) + '" y2="' + COURT.bottom + '" stroke="#e8e0d5" stroke-width="0.8" opacity="0.8"></line>');
-    out.push('<line x1="' + (COURT.netX + COURT.attack) + '" y1="' + COURT.top + '" x2="' + (COURT.netX + COURT.attack) + '" y2="' + COURT.bottom + '" stroke="#e8e0d5" stroke-width="0.8" opacity="0.8"></line>');
-    out.push('<rect x="' + (COURT.netX - 0.8) + '" y="' + (COURT.top - 4) + '" width="1.6" height="' + (COURT.h + 8) + '" fill="#c8965c" opacity="0.3"></rect>');
-    out.push('<line x1="' + COURT.netX + '" y1="' + COURT.top + '" x2="' + COURT.netX + '" y2="' + COURT.bottom + '" stroke="#e8e0d5" stroke-width="0.7" opacity="0.75"></line>');
+    out.push('<rect x="' + VCOURT.x + '" y="' + VCOURT.y + '" width="' + VCOURT.w + '" height="' + VCOURT.h + '" fill="none" stroke="#e8e0d5" stroke-width="1.2"></rect>');
+    out.push('<line x1="' + VCOURT.left + '" y1="' + (VCOURT.netY - VCOURT.attack) + '" x2="' + VCOURT.right + '" y2="' + (VCOURT.netY - VCOURT.attack) + '" stroke="#e8e0d5" stroke-width="0.8" opacity="0.8"></line>');
+    out.push('<line x1="' + VCOURT.left + '" y1="' + (VCOURT.netY + VCOURT.attack) + '" x2="' + VCOURT.right + '" y2="' + (VCOURT.netY + VCOURT.attack) + '" stroke="#e8e0d5" stroke-width="0.8" opacity="0.8"></line>');
+    out.push('<rect x="' + (VCOURT.left - 4) + '" y="' + (VCOURT.netY - 0.9) + '" width="' + (VCOURT.w + 8) + '" height="1.8" fill="#c8965c" opacity="0.32"></rect>');
+    out.push('<line x1="' + (VCOURT.left - 3.5) + '" y1="' + VCOURT.netY + '" x2="' + (VCOURT.right + 3.5) + '" y2="' + VCOURT.netY + '" stroke="#e8e0d5" stroke-width="0.8" opacity="0.8"></line>');
     ['left', 'right'].forEach(function (s) {
       Object.keys(ZONE_CELLS).forEach(function (zone) {
         var cell = ZONE_CELLS[zone];
-        var p = xyFrom(cell[0], cell[1], s);
-        out.push('<text x="' + p.x + '" y="' + (p.y + 1.4) + '" text-anchor="middle" font-size="3.6" font-weight="700" fill="#a09888" opacity="0.35">' + zone + '</text>');
+        var p = toVert(xyFrom(cell[0], cell[1], s));
+        out.push('<text x="' + p.x + '" y="' + (p.y + 1.4) + '" text-anchor="middle" font-size="3.8" font-weight="700" fill="#a09888" opacity="0.38">' + zone + '</text>');
       });
     });
-    out.push('<text class="tj-court-kind" x="' + (VIEWBOX.x + 2) + '" y="' + (VIEWBOX.y + 8) + '" font-size="6" font-weight="800">' + (kind === 'serve' ? 'SERVICES' : 'ATTAQUE') + (isHeat ? ' · HEATMAP' : '') + '</text>');
-    out.push('<text x="' + (COURT.x + 1) + '" y="' + (COURT.top - 6) + '" font-size="5" font-weight="800" fill="#d4ccc0">' + esc(teams.left) + '</text>');
-    out.push('<text x="' + (COURT.x + COURT.w - 1) + '" y="' + (COURT.top - 6) + '" text-anchor="end" font-size="5" font-weight="800" fill="#a09888">' + esc(teams.right || 'Adversaire') + '</text>');
+    out.push('<text class="tj-court-kind" x="' + VCOURT.left + '" y="' + (VCOURT.top - 13) + '" font-size="4.4" font-weight="800">' + (kind === 'serve' ? 'SERVICES' : 'ATTAQUE') + (isHeat ? ' · HEATMAP' : '') + '</text>');
+    out.push('<text x="' + (VCOURT.left + VCOURT.w / 2) + '" y="' + (VCOURT.top - 5.5) + '" text-anchor="middle" font-size="4.7" font-weight="800" fill="#a09888">' + esc(teams.right || 'Adversaire') + '</text>');
+    out.push('<text x="' + (VCOURT.left + VCOURT.w / 2) + '" y="' + (VCOURT.bottom + 10.5) + '" text-anchor="middle" font-size="5" font-weight="800" fill="#e8e0d5">▲ ' + esc(teams.left) + '</text>');
     if (isHeat) {
       shots.forEach(function (shot) {
-        out.push('<circle cx="' + shot.end.x + '" cy="' + shot.end.y + '" r="1.15" fill="#ffffff" fill-opacity="0.82" stroke="rgba(15,15,18,0.72)" stroke-width="0.35"></circle>');
+        var ve = toVert(shot.end);
+        out.push('<circle cx="' + ve.x + '" cy="' + ve.y + '" r="1.15" fill="#ffffff" fill-opacity="0.82" stroke="rgba(15,15,18,0.72)" stroke-width="0.35"></circle>');
       });
     } else {
       shots.forEach(function (shot, index) {
         var meta = resultMeta(shot.result, shot.kind);
         var color = meta.color;
         var d = shotPath(shot);
+        var vs = toVert(shot.start), ve = toVert(shot.end);
+        var vv = (shot.via && isFinite(shot.via.x) && isFinite(shot.via.y)) ? toVert(shot.via) : null;
         var marker = mid + '-' + meta.marker;
         var isFloat = shot.kind === 'serve' && shot.serve_type === 'float';
         var dashAttr = isFloat ? ' stroke-dasharray="3.2 2.4"' : '';
         var typeNote = shot.kind === 'serve' ? ' (' + (isFloat ? 'Flottant' : 'Smashé') + ')' : '';
         out.push('<g class="tj-shot" data-shot="' + index + '">');
-        out.push('<title>' + esc(resultLabel(shot.result, shot.kind)) + typeNote + ' — de (' + shot.start.x + ' ; ' + shot.start.y + ')' + (shot.via ? ' via (' + shot.via.x + ' ; ' + shot.via.y + ')' : '') + ' à (' + shot.end.x + ' ; ' + shot.end.y + ')</title>');
+        out.push('<title>' + esc(resultLabel(shot.result, shot.kind)) + typeNote + '</title>');
         out.push('<path class="tj-shot-halo" d="' + d + '" fill="none" stroke="' + SELECT + '" stroke-width="4.6" stroke-linecap="round" opacity="0"></path>');
         out.push('<path class="tj-shot-line" d="' + d + '" fill="none" stroke="' + color + '" stroke-width="1.5" stroke-linecap="round"' + dashAttr + ' marker-end="url(#' + marker + ')" data-color="' + color + '" data-marker="' + marker + '" data-marker-sel="' + mid + '-sel"></path>');
-        out.push('<circle class="tj-shot-dot" cx="' + shot.start.x + '" cy="' + shot.start.y + '" r="1.5" fill="' + color + '" fill-opacity="0.8" data-color="' + color + '"></circle>');
-        if (shot.via) out.push('<circle class="tj-shot-dot" cx="' + shot.via.x + '" cy="' + shot.via.y + '" r="1.3" fill="' + color + '" data-color="' + color + '"></circle>');
-        out.push('<circle class="tj-shot-dot" cx="' + shot.end.x + '" cy="' + shot.end.y + '" r="1.1" fill="' + color + '" data-color="' + color + '"></circle>');
+        out.push('<circle class="tj-shot-dot" cx="' + vs.x + '" cy="' + vs.y + '" r="1.5" fill="' + color + '" fill-opacity="0.8" data-color="' + color + '"></circle>');
+        if (vv) out.push('<circle class="tj-shot-dot" cx="' + vv.x + '" cy="' + vv.y + '" r="1.3" fill="' + color + '" data-color="' + color + '"></circle>');
+        out.push('<circle class="tj-shot-dot" cx="' + ve.x + '" cy="' + ve.y + '" r="1.1" fill="' + color + '" data-color="' + color + '"></circle>');
         out.push('</g>');
       });
     }
@@ -697,10 +707,11 @@ export const VIEWER_JS = `(function () {
       });
       var box = svg.querySelector('.tj-sel-rect');
       if (box) {
-        box.setAttribute('x', rect ? rect.x : 0);
-        box.setAttribute('y', rect ? rect.y : 0);
-        box.setAttribute('width', rect ? rect.w : 0);
-        box.setAttribute('height', rect ? rect.h : 0);
+        var vRect = rect ? rectToVert(rect) : null;
+        box.setAttribute('x', vRect ? vRect.x : 0);
+        box.setAttribute('y', vRect ? vRect.y : 0);
+        box.setAttribute('width', vRect ? vRect.w : 0);
+        box.setAttribute('height', vRect ? vRect.h : 0);
       }
     });
 
@@ -728,10 +739,14 @@ export const VIEWER_JS = `(function () {
   function pointFromEvent(svg, event) {
     var box = svg.getBoundingClientRect();
     if (!box.width || !box.height) return null;
-    return {
-      x: VIEWBOX.x + ((event.clientX - box.left) / box.width) * VIEWBOX.w,
-      y: VIEWBOX.y + ((event.clientY - box.top) / box.height) * VIEWBOX.h
-    };
+    var scale = Math.min(box.width / VIEWBOX.w, box.height / VIEWBOX.h);
+    var rw = VIEWBOX.w * scale;
+    var rh = VIEWBOX.h * scale;
+    var ox = box.left + (box.width - rw) / 2;
+    var oy = box.top + (box.height - rh) / 2;
+    var vx = VIEWBOX.x + ((event.clientX - ox) / (rw || 1)) * VIEWBOX.w;
+    var vy = VIEWBOX.y + ((event.clientY - oy) / (rh || 1)) * VIEWBOX.h;
+    return fromVert({ x: vx, y: vy });
   }
 
   document.addEventListener('pointerdown', function (e) {

@@ -152,7 +152,7 @@ function runViewer(data) {
     closest() { return this; },
     querySelector(sel) { return sel === '.tj-sel-rect' ? rect : null; },
     querySelectorAll() { return []; },
-    getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 50 }; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 122, height: 224 }; },
   };
   const badge = {
     textContent: '',
@@ -178,10 +178,12 @@ function runViewer(data) {
   return { listeners, badge, court, app, appListeners };
 }
 
-// Le terrain simulé fait 100 × 50 px pour un viewBox de 224 × 134 unités
-// (marge de 22 unités autour du terrain) : règle de trois vers l'écran.
+// Le terrain vertical simulé fait 122 × 224 px pour un viewBox vertical de 122 × 224 unités
+// (x ∈ [-11..111], y ∈ [-17..207]) : conversion du point canonique vers l'écran vertical.
 function toScreen(point) {
-  return { clientX: ((point.x + 17) / 224) * 100, clientY: ((point.y + 17) / 134) * 50 };
+  const vx = point.y;
+  const vy = 190 - point.x;
+  return { clientX: ((vx + 11) / 122) * 122, clientY: ((vy + 17) / 224) * 224 };
 }
 function drag(listeners, court, from, to) {
   listeners.pointerdown({ button: 0, target: court, ...toScreen(from), preventDefault() {} });
@@ -234,7 +236,7 @@ const boViewer = runViewer(boExportData);
 boViewer.appListeners.click({
   target: { closest: (sel) => (sel === '[data-kind]' ? { getAttribute: () => 'attack' } : null) },
 });
-check('lecteur affiche le tracé en 3 points', boViewer.app.innerHTML.includes('M 72 20 L 95 24 L 112 2'));
+check('lecteur affiche le tracé vertical en 3 points', boViewer.app.innerHTML.includes('M 20 118 L 24 95 L 2 78'));
 check('lecteur propose la bascule Flèches / HeatMap', boViewer.app.innerHTML.includes('data-mode="heatmap"'));
 boViewer.appListeners.click({
   target: { closest: (sel) => (sel === '[data-mode]' ? { getAttribute: () => 'heatmap' } : null) },

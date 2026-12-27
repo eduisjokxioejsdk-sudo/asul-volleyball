@@ -24,6 +24,7 @@ import {
   WIN_RESULT,
   blockReboundOutcome,
   countByResult,
+  netCordReboundOutcome,
   normalizeResultForKind,
   popupResultsFor,
   regroupShotsToStart,
@@ -65,6 +66,9 @@ export default function TrajectoryDashboard() {
   const [renaming, setRenaming] = useState(false);
   const [editName, setEditName] = useState('');
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [gridDensity, setGridDensity] = useState('standard'); // 'compact' | 'standard' | 'large'
+  const [onlyActivePlayers, setOnlyActivePlayers] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
 
   const loadedRef = useRef(false);
   const dirtyRef = useRef(false);
@@ -158,6 +162,11 @@ export default function TrajectoryDashboard() {
   const opponentName = hasAway ? teamNameOf(side === 'home' ? 'away' : 'home') : '';
   const roster = useMemo(() => rosterOf(teamOf(side)), [homeTeam, awayTeam, side]);
   const sideShots = useMemo(() => shots.filter((s) => s.team_side === side && s.kind === kind), [shots, side, kind]);
+  const visibleRoster = useMemo(() => {
+    if (!onlyActivePlayers) return roster;
+    const withShots = new Set(sideShots.map((s) => Number(s.player_number)));
+    return roster.filter((p) => withShots.has(Number(p.number)));
+  }, [roster, sideShots, onlyActivePlayers]);
   const recap = useMemo(() => countByResult(sideShots), [sideShots]);
   const legendResults = useMemo(() => resultsForKind(kind), [kind]);
   const kindLabel = kindLabelOf(kind);
@@ -196,7 +205,13 @@ export default function TrajectoryDashboard() {
         return;
       }
 
-      setPending({ ...base, player, afterBlock: false });
+      if (outcome?.type === 'net_cord') {
+        setBlockOutPending({ ...base, via: to, end: null, player });
+        notify(true, `Balle câblée au filet (n°${player.number}) : placez le 3e point de chute de l’autre côté puis choisissez la notation.`);
+        return;
+      }
+
+      setPending({ ...base, player, afterBlock: false, afterNetCord: false });
     },
     [side, kind, serveType, addShot, notify]
   );
@@ -204,6 +219,41 @@ export default function TrajectoryDashboard() {
   const handleCompleteBlockTouch = useCallback(
     (endPoint) => {
       if (!blockOutPending || !endPoint) return;
+
+      // Cas 1 : Service en balle câblée (a touché le filet puis passe de l'autre côté)
+      if (blockOutPending.kind === 'serve') {
+        const cordRebound = netCordReboundOutcome(endPoint, blockOutPending.start);
+        if (cordRebound?.type === 'auto') {
+          const resCode = cordRebound.result || FAULT_RESULT;
+          const reasonText = cordRebound.reason === 'net' ? 'Balle câblée non passée' : 'Balle câblée hors des lignes';
+          addShot({
+            team_side: blockOutPending.team_side,
+            player_number: blockOutPending.player_number,
+            kind: 'serve',
+            start: blockOutPending.start,
+            via: blockOutPending.via,
+            end: endPoint,
+            result: resCode,
+            serve_type: blockOutPending.serve_type || serveType,
+            set_number: blockOutPending.set_number ?? null,
+          });
+          notify(true, `${reasonText} (${resCode}) — n°${blockOutPending.player_number} : flèche rouge enregistrée.`);
+          setBlockOutPending(null);
+          return;
+        }
+
+        // 3e point dans le terrain adverse → ouverture de la popup de notation Service (#, +, !, 0, -, =)
+        setPending({
+          ...blockOutPending,
+          end: endPoint,
+          afterBlock: false,
+          afterNetCord: true,
+        });
+        setBlockOutPending(null);
+        return;
+      }
+
+      // Cas 2 : Attaque avec touche au bloc
       const rebound = blockReboundOutcome(endPoint);
       if (rebound?.type === 'auto') {
         const resCode = rebound.result || WIN_RESULT;
@@ -228,10 +278,11 @@ export default function TrajectoryDashboard() {
         ...blockOutPending,
         end: endPoint,
         afterBlock: true,
+        afterNetCord: false,
       });
       setBlockOutPending(null);
     },
-    [blockOutPending, addShot, notify]
+    [blockOutPending, serveType, addShot, notify]
   );
 
   const handleRegroup = useCallback(
@@ -376,7 +427,7 @@ export default function TrajectoryDashboard() {
     <div className="video-dashboard tj-page">
       <div className="vd-workspace">
         <nav className="video-tabs dv-nav">
-          <motion.button className="back-btn" onClick={() => navigate('/dashboard')} whileHover={{ x: -2 }} whileTap={{ scale: 0.98 }}>←</motion.button>
+          <motion.button className="back-btn" onClick={() => navigate('/trajectories')} whileHover={{ x: -2 }} whileTap={{ scale: 0.98 }} title="Retour aux fiches de trajectoires">←</motion.button>
           <div className="dv-title">
             {renaming ? (
               <form onSubmit={(event) => { event.preventDefault(); saveName(); }} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -485,17 +536,41 @@ export default function TrajectoryDashboard() {
                 </div>
               )}
               <div className="tj-toolbar-spacer" />
-              <div className="tj-legend">
-                {legendResults.map((r) => (
-                  <span key={r.id} className="tj-legend-item">
-                    <svg width="24" height="10" aria-hidden="true">
-                      <line x1="1" y1="5" x2="23" y2="5" stroke={r.color} strokeWidth="2.2" />
-                    </svg>
-                    <strong className="pk-mono" style={{ color: r.color }}>{r.short}</strong>
-                    {r.auto ? ' (out/filet)' : ''}
-                  </span>
+              <div className="tj-density-switch" role="group" aria-label="Taille des terrains">
+                {[
+                  { id: 'compact', label: 'S', title: 'Grille compacte (6–7 terrains par ligne)' },
+                  { id: 'standard', label: 'M', title: 'Grille équilibrée (4–5 terrains par ligne)' },
+                  { id: 'large', label: 'L', title: 'Grands terrains confortables (3–4 par ligne)' },
+                ].map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    className={`tj-density-btn ${gridDensity === d.id ? 'active' : ''}`}
+                    onClick={() => setGridDensity(d.id)}
+                    title={d.title}
+                  >
+                    {d.label}
+                  </button>
                 ))}
               </div>
+              {sideShots.length > 0 && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${onlyActivePlayers ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setOnlyActivePlayers((v) => !v)}
+                  title="Afficher uniquement les joueurs ayant au moins une flèche tracée"
+                >
+                  Actifs ({new Set(sideShots.map((s) => Number(s.player_number))).size}/{roster.length})
+                </button>
+              )}
+              <button
+                type="button"
+                className={`btn btn-sm ${showHelp ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setShowHelp((v) => !v)}
+                title="Afficher / masquer le guide de marquage"
+              >
+                ? Guide
+              </button>
               {sideShots.length > 0 && (
                 <button
                   className="btn btn-secondary btn-sm"
@@ -509,46 +584,71 @@ export default function TrajectoryDashboard() {
 
             {flash && <div className={`live-msg ${flash.ok ? 'ok' : 'err'}`}>{flash.text}</div>}
 
-            <p className="dv-hint">
-              {kind === 'serve' ? (
-                <>
-                  <strong>Services (DataVolley)</strong> · 1er clic : départ · 2e clic : arrivée. Hors limites ou dans le filet →{' '}
-                  <strong>=</strong> (flèche rouge automatique) ; dans le terrain → choisissez entre{' '}
-                  <strong>#</strong> (vert), <strong>+</strong>, <strong>!</strong>, <strong>0</strong>, <strong>-</strong> (bleu) ou <strong>=</strong> (rouge).
-                </>
-              ) : (
-                <>
-                  <strong>Attaque (DataVolley)</strong> · 1er clic : départ · 2e clic : arrivée. Hors limites ou dans le filet →{' '}
-                  <strong>=</strong> (rouge automatique). Dans le terrain → <strong>#</strong> (vert), <strong>+</strong> (bleu), <strong>0</strong> (orange).{' '}
-                  <strong>Touche au bloc</strong> : placez le 2e point dans la zone transparente <em>BLOC</em> derrière le filet pour tracer un 3e point
-                  (3e point OUT → <strong>#</strong> vert automatique ; dans le terrain → choix entre <strong>+</strong>, <strong>0</strong> ou <strong>/</strong> contre gagnant rouge).
-                </>
-              )}
-            </p>
+            {showHelp && (
+              <div className="tj-help-banner">
+                {kind === 'serve' ? (
+                  <>
+                    <strong>Services (terrain vertical · camp joueur en BAS ↑ adversaire en HAUT)</strong> · 1er clic : départ derrière la ligne du bas · 2e clic : arrivée en haut. Hors limites ou filet →{' '}
+                    <strong>=</strong> (rouge auto) ; dans le terrain adverse →{' '}
+                    <strong>#</strong> (vert), <strong>+</strong>, <strong>!</strong>, <strong>0</strong>, <strong>-</strong> (bleu) ou <strong>=</strong> (rouge).{' '}
+                    <strong>Balle câblée (touche le filet)</strong> : placez le 2e point dans la zone transparente <em>BALLE CÂBLÉE</em> juste derrière le filet pour tracer un 3e point de chute de l’autre côté puis choisir la notation.
+                  </>
+                ) : (
+                  <>
+                    <strong>Attaque (terrain vertical · camp joueur en BAS ↑ adversaire en HAUT)</strong> · 1er clic : départ · 2e clic : arrivée. Hors limites ou filet →{' '}
+                    <strong>=</strong> (rouge auto). Dans le terrain → <strong>#</strong> (vert), <strong>+</strong> (bleu), <strong>0</strong> (orange).{' '}
+                    <strong>Touche au bloc</strong> : placez le 2e point dans la bande horizontale <em>ZONE DE BLOC</em> juste derrière le filet pour tracer un 3e point
+                    (OUT → <strong>#</strong> vert auto ; dans le terrain → <strong>+</strong>, <strong>0</strong> ou <strong>/</strong>).
+                  </>
+                )}
+              </div>
+            )}
 
-            <div className="tj-recap">
-              <span className="tj-recap-label">{kindLabel} — {currentName}</span>
-              {legendResults.filter((r) => recap[r.id] > 0).map((r) => (
-                <span key={r.id} className="tj-chip" style={{ borderColor: r.color, color: r.color }}>
-                  {r.short} {recap[r.id]}
-                </span>
-              ))}
-              {sideShots.length === 0 && <span className="dv-hint">Aucune flèche enregistrée pour l’instant.</span>}
+            <div className="tj-recap tj-recap-bar">
+              <span className="tj-recap-label">
+                {kindLabel} — {currentName} · <strong>{sideShots.length}</strong> flèche{sideShots.length > 1 ? 's' : ''}
+              </span>
+              <span className="tj-orient-pill" title="Orientation verticale : votre équipe est en bas et frappe vers le haut">
+                BAS ▲ {currentName} → HAUT {opponentName || 'Adversaire'}
+              </span>
+              <div className="tj-legend">
+                {legendResults.map((r) => {
+                  const count = recap[r.id] || 0;
+                  return (
+                    <span
+                      key={r.id}
+                      className={`tj-chip${count === 0 ? ' is-zero' : ''}`}
+                      style={{ borderColor: r.color, color: r.color }}
+                      title={r.label}
+                    >
+                      <strong className="pk-mono">{r.short}</strong>
+                      <span>{count}</span>
+                    </span>
+                  );
+                })}
+              </div>
             </div>
 
             {roster.length === 0 ? (
               <div className="tj-empty">
                 <p>Aucun joueur dans l’effectif de <strong>{currentName}</strong>.</p>
                 <p className="dv-hint">
-                  Ajoutez les joueurs (n°, nom, rôle) dans l’onglet Équipes : ils apparaîtront ici, un terrain par joueur.
+                  Ajoutez les joueurs (n°, nom, rôle) dans l’onglet Équipes : ils apparaîtront ici, un terrain vertical par joueur.
                 </p>
                 <button className="btn btn-primary" onClick={() => navigate('/teams')}>
                   <Users size={14} /> Ouvrir les équipes
                 </button>
               </div>
+            ) : visibleRoster.length === 0 ? (
+              <div className="tj-empty">
+                <p>Aucun joueur n’a encore de flèche en <strong>{kindLabel}</strong>.</p>
+                <button className="btn btn-secondary btn-sm" onClick={() => setOnlyActivePlayers(false)}>
+                  Afficher tout l’effectif ({roster.length})
+                </button>
+              </div>
             ) : (
-              <div className="tj-grid">
-                {roster.map((player) => {
+              <div className={`tj-grid tj-density-${gridDensity}`}>
+                {visibleRoster.map((player) => {
                   const playerShots = sideShots.filter((s) => Number(s.player_number) === player.number);
                   return (
                     <TrajectoryCourt
@@ -602,12 +702,15 @@ export default function TrajectoryDashboard() {
               <h2>
                 {pending.afterBlock
                   ? 'Rebond après bloc — Notation DataVolley'
-                  : 'Notation DataVolley'}
+                  : pending.afterNetCord
+                    ? 'Balle câblée (filet) — Notation DataVolley'
+                    : 'Notation DataVolley'}
               </h2>
               <p className="tj-result-context">
                 n°{pending.player_number}
                 {pending.player?.name ? ` · ${pending.player.name}` : ''} · {kindLabelOf(pending.kind)}
-                {pending.afterBlock ? ' (touche au bloc dans le terrain)' : ''} · {currentName}
+                {pending.afterBlock ? ' (touche au bloc dans le terrain)' : ''}
+                {pending.afterNetCord ? ' (balle câblée ayant franchi le filet)' : ''} · {currentName}
               </p>
               {pending.kind === 'serve' && (
                 <div
