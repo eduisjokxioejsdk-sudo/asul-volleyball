@@ -43,10 +43,10 @@ const S1 = { uid: 10, team: 'home', player_number: 1, action: 'S', start_zone: '
 const exp = actionsToTrajectoryShots([A1, A2, A3, S1, { uid: 11, team: 'home', action: 'A', start_zone: '4', end_zone: '5', evaluation: '#' }]);
 c2('export : 3 flèches valides', exp.shots.length === 3);
 c2('export : 2 ignorées (sans arrivée / sans joueur)', exp.skipped === 2);
-c2('export : # -> point', exp.shots[0].result === 'point' && exp.shots[0].kind === 'attack');
-c2('export : = -> faute', exp.shots[1].result === 'faute');
-c2('export : contrée au service -> continuité', exp.shots[2].kind === 'serve' && exp.shots[2].result === 'continuite');
-c2('résultat : évaluation / -> contrée', resultFromAction({ evaluation: '/' }) === 'contree');
+c2('export : # -> #', exp.shots[0].result === '#' && exp.shots[0].kind === 'attack');
+c2('export : = -> =', exp.shots[1].result === '=');
+c2('export : / au service -> +', exp.shots[2].kind === 'serve' && exp.shots[2].result === '+');
+c2('résultat : évaluation / en attaque -> /', resultFromAction({ action: 'A', evaluation: '/' }) === '/');
 if (bad2) process.exit(1);
 
 // --- Filtres combinaison / type / contreurs ---

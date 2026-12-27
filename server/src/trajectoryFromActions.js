@@ -70,11 +70,16 @@ function actionTrajectory(action) {
 }
 
 function resultFromAction(action) {
-  const ev = action?.evaluation;
-  if (ev === '#') return 'point';
-  if (ev === '=') return 'faute';
-  if (ev === '/') return 'contree';
-  return 'continuite';
+  const ev = String(action?.evaluation || '');
+  const isServe = action?.action === 'S';
+  if (ev === '#') return '#';
+  if (ev === '=') return '=';
+  if (ev === '/') return isServe ? '+' : '/';
+  if (ev === '+') return '+';
+  if (ev === '!') return isServe ? '!' : '0';
+  if (ev === '-') return isServe ? '-' : '0';
+  if (ev === '0') return '0';
+  return isServe ? '+' : '0';
 }
 
 function actionsToTrajectoryShots(actions) {
@@ -85,8 +90,7 @@ function actionsToTrajectoryShots(actions) {
     const number = Number(a.player_number);
     if (!t || !(number > 0)) continue;
     const kind = a.action === 'S' ? 'serve' : 'attack';
-    let result = resultFromAction(a);
-    if (kind === 'serve' && result === 'contree') result = 'continuite';
+    const result = resultFromAction(a);
     const serveType = kind === 'serve' ? (a.type === 'Q' || a.type === 'H' ? 'smashed' : 'float') : null;
     const tc = a.timecode != null && Number.isFinite(Number(a.timecode)) ? Number(a.timecode) : null;
     shots.push({

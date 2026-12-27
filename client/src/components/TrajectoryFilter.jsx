@@ -1,31 +1,18 @@
 // ============================================================================
-// Menu de filtre de la consultation des fiches de trajectoire.
-//
-// Il liste les issues du type de frappe en cours (point, feinte, continuité,
-// faute, contrée, dehors) : chaque entrée est une case à cocher qui masque ou
-// affiche les flèches correspondantes sur les terrains.
+// Menu de filtre par notations DataVolley pour la consultation des trajectoires.
 // ============================================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Eye, EyeOff, Funnel, X } from './icons';
 
-/** Largeur du menu (voir .tj-filter-dropdown) + marge de sécurité. */
-const MENU_WIDTH = 240;
+const MENU_WIDTH = 250;
 const MENU_MARGIN = 12;
 
-/**
- * @param {Object} props
- * @param {Array<{id:string,label:string,color:string}>} props.results issues du type de frappe
- * @param {Array<string>} props.hidden ids d'issues masquées
- * @param {(id:string)=>void} props.onToggle masquer / afficher une issue
- * @param {(ids:Array<string>)=>void} props.onSetAll masquer (ou plus) toutes les issues
- */
 export default function TrajectoryFilter({ results, hidden, onToggle, onSetAll }) {
   const [open, setOpen] = useState(false);
   const [openRight, setOpenRight] = useState(false);
   const wrapRef = useRef(null);
 
-  // Le menu s'ouvre vers la gauche ; près du bord gauche il s'ouvre vers la droite.
   const placeMenu = useCallback(() => {
     const button = wrapRef.current?.querySelector('button');
     if (!button || typeof window === 'undefined') return;
@@ -33,7 +20,6 @@ export default function TrajectoryFilter({ results, hidden, onToggle, onSetAll }
     setOpenRight(rect.right - (MENU_WIDTH + MENU_MARGIN) < 8);
   }, []);
 
-  // Ferme le menu au clic extérieur ou sur Échap.
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e) => {
@@ -65,15 +51,15 @@ export default function TrajectoryFilter({ results, hidden, onToggle, onSetAll }
         className={`btn btn-sm ${hiddenCount > 0 ? 'btn-primary' : 'btn-secondary'}`}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title="Choisir les types de flèches affichés sur les terrains"
+        title="Filtrer les trajectoires par notation DataVolley"
       >
-        <Funnel size={14} /> Filtres{hiddenCount > 0 ? ` (${hiddenCount} masqué${hiddenCount > 1 ? 's' : ''})` : ''}
+        <Funnel size={14} /> Notations{hiddenCount > 0 ? ` (${hiddenCount} masquée${hiddenCount > 1 ? 's' : ''})` : ''}
       </button>
 
       {open && (
         <div className={`tj-filter-dropdown ${openRight ? 'open-right' : ''}`} role="menu">
           <div className="tj-filter-head">
-            <strong>Flèches affichées</strong>
+            <strong>Notations DataVolley</strong>
             <button type="button" className="fp-close" onClick={() => setOpen(false)} aria-label="Fermer le menu">
               <X size={13} />
             </button>
@@ -88,7 +74,7 @@ export default function TrajectoryFilter({ results, hidden, onToggle, onSetAll }
                     type="button"
                     className={`tj-filter-item ${visible ? 'on' : 'off'}`}
                     onClick={() => onToggle(r.id)}
-                    title={visible ? 'Masquer ces flèches' : 'Afficher ces flèches'}
+                    title={visible ? `Masquer la notation ${r.short}` : `Afficher la notation ${r.short}`}
                   >
                     <span className="tj-filter-check">{visible ? <Check size={13} /> : <EyeOff size={13} />}</span>
                     <span className="tj-filter-dot" style={{ background: r.color }} />

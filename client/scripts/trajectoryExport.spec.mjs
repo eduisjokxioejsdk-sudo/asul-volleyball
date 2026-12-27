@@ -226,15 +226,20 @@ const boExportData = buildTrajectoryData(match, [
     start: { x: 72, y: 20 },
     via: { x: 95, y: 24 },
     end: { x: 112, y: 2 },
-    result: 'block_out',
+    result: '#',
   },
 ]);
-check('export conserve via sur bloc-out', boExportData.shots[0].via?.x === 95 && boExportData.shots[0].via?.y === 24);
+check('export conserve via sur bloc-out (#)', boExportData.shots[0].via?.x === 95 && boExportData.shots[0].via?.y === 24 && boExportData.shots[0].result === '#');
 const boViewer = runViewer(boExportData);
 boViewer.appListeners.click({
   target: { closest: (sel) => (sel === '[data-kind]' ? { getAttribute: () => 'attack' } : null) },
 });
 check('lecteur affiche le tracé en 3 points', boViewer.app.innerHTML.includes('M 72 20 L 95 24 L 112 2'));
+check('lecteur propose la bascule Flèches / HeatMap', boViewer.app.innerHTML.includes('data-mode="heatmap"'));
+boViewer.appListeners.click({
+  target: { closest: (sel) => (sel === '[data-mode]' ? { getAttribute: () => 'heatmap' } : null) },
+});
+check('lecteur rend le mode HeatMap sans erreur', boViewer.app.innerHTML.includes('HEATMAP') && boViewer.app.innerHTML.includes('feGaussianBlur'));
 
 console.log('\n== Lecteur : service flottant en pointillés & filtre ==');
 const serveExportData = buildTrajectoryData(match, [

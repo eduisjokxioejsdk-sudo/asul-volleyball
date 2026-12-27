@@ -175,19 +175,23 @@ export function startZonesOf(shots) {
 // Export vers les fiches de trajectoires (module Trajectoires).
 // ---------------------------------------------------------------------------
 
-/** Issue d'une fiche déduite de l'évaluation DataVolley. */
-export function resultFromAction(action, insideCourtEnd = true) {
-  const ev = action?.evaluation;
-  if (ev === '#') return 'point';
-  if (ev === '=') return insideCourtEnd ? 'faute' : 'out';
-  if (ev === '/') return 'contree';
-  return 'continuite';
+/** Notation DataVolley d'une fiche déduite de l'évaluation DataVolley. */
+export function resultFromAction(action) {
+  const ev = String(action?.evaluation || '');
+  const isServe = action?.action === 'S';
+  if (ev === '#') return '#';
+  if (ev === '=') return '=';
+  if (ev === '/') return isServe ? '+' : '/';
+  if (ev === '+') return '+';
+  if (ev === '!') return isServe ? '!' : '0';
+  if (ev === '-') return isServe ? '-' : '0';
+  if (ev === '0') return '0';
+  return isServe ? '+' : '0';
 }
 
 /**
  * Flèches de fiche (corps attendu par POST /trajectories/:id/shots) pour les
- * services et attaques ayant une direction. Les services n'ont pas de contrée :
- * elle devient une continuité. Les flèches sans numéro de joueur sont ignorées.
+ * services et attaques ayant une direction, avec leurs notations DataVolley.
  * @returns {{ shots: Array, skipped: number }}
  */
 export function actionsToTrajectoryShots(actions, setMap = null) {
@@ -199,8 +203,7 @@ export function actionsToTrajectoryShots(actions, setMap = null) {
     const number = Number(a.player_number);
     if (!t || !(number > 0)) { skipped += 1; continue; }
     const kind = a.action === 'S' ? 'serve' : 'attack';
-    let result = resultFromAction(a);
-    if (kind === 'serve' && result === 'contree') result = 'continuite';
+    const result = resultFromAction(a);
     const key = a.uid ?? a.id ?? a.action_index;
     const setNumber = setMap && key != null ? Number(setMap.get(key)) || null : null;
     const tc = a.timecode != null && Number.isFinite(Number(a.timecode)) ? Number(a.timecode) : null;

@@ -44,9 +44,12 @@ mountSyncRoutes(router, syncHub.trajectories);
 const TEAM_SIDES = ['home', 'away'];
 const SHOT_KINDS = ['serve', 'attack'];
 const SERVE_TYPES = ['smashed', 'float'];
-// À garder aligné avec TRAJECTORY_RESULTS (client/src/utils/trajectory.js) :
-// « contree », « block_out » et « contre_rejoue » = attaque uniquement.
-const SHOT_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'contre_rejoue', 'faute', 'contree', 'out'];
+// À garder aligné avec TRAJECTORY_RESULTS (client/src/utils/trajectory.js) +
+// valeurs héritées d'anciennes saisies pour compatibilité ascendante.
+const SHOT_RESULTS = [
+  '#', '+', '!', '0', '-', '/', '=',
+  'point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'contre_rejoue', 'faute', 'contree', 'out',
+];
 
 /** Équipes demandées (avec leurs joueurs), indexées par id dans le club actif. */
 function loadTeamsByIds(ids, clubId, callback) {
@@ -107,7 +110,7 @@ router.get('/', authenticateToken, (req, res) => {
     `SELECT m.*,
             (SELECT COUNT(*) FROM trajectory_shots s WHERE s.match_id = m.id) AS shot_count,
             (SELECT COUNT(*) FROM trajectory_shots s
-              WHERE s.match_id = m.id AND s.result IN ('faute', 'out')) AS error_count,
+              WHERE s.match_id = m.id AND s.result IN ('=', 'faute', 'out')) AS error_count,
             v.original_name AS video_original_name,
             v.display_name AS video_display_name,
             v.filename AS video_filename,

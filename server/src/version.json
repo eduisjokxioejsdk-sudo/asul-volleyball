@@ -1,8 +1,19 @@
 {
-  "version": "3.27.11",
-  "releasedAt": "2026-12-22",
+  "version": "3.27.12",
+  "releasedAt": "2026-12-27",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.27.12",
+      "date": "2026-12-27",
+      "title": "Trajectoires : notations DataVolley, bloc en 3 points et vue HeatMap",
+      "items": [
+        "Mode Trajectoires (Attaque) : sélection par notations DataVolley # (flèche verte), + (bleue), 0 (orange) et = (rouge automatique si dehors ou dans le filet)",
+        "Zone de bloc en transparence au survol (Attaque) : placer le 2e point dans le bloc active le tracé d’un 3e point (OUT → # vert automatique ; dans le terrain → choix entre +, 0 ou / contre gagnant rouge)",
+        "Mode Trajectoires (Service) : sélection par notations DataVolley # (vert), +, !, 0, - (bleu) et = (rouge si dehors ou filet)",
+        "Mode Consulter : filtrage rapide par notations DataVolley (pastilles interactives + menu Notations) et bascule entre 2 modes de visualisation : Flèches et HeatMap thermique des impacts"
+      ]
+    },
     {
       "version": "3.27.11",
       "date": "2026-12-22",

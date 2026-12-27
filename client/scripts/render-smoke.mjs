@@ -603,6 +603,18 @@ console.log('\n== Fiches de trajectoires (terrain, consultation et annotation) =
       })
     );
     check('TrajectoryCourt en consultation se rend avec sélection active', /selectable/.test(consultCourtHtml) && /tj-shot-hit/.test(consultCourtHtml));
+
+    const heatmapCourtHtml = renderToString(
+      React.createElement(TrajectoryCourt, {
+        player: { number: 4, name: 'Attaquant', role: 'outside' },
+        shots: sampleShots,
+        kind: 'attack',
+        displayMode: 'heatmap',
+        teams: { left: 'ASUL', right: 'Narbonne' },
+        readOnly: true,
+      })
+    );
+    check('TrajectoryCourt en mode HeatMap se rend avec couche thermique', /tj-heatmap-layer/.test(heatmapCourtHtml) && /HEATMAP/.test(heatmapCourtHtml));
   } catch (err) {
     check('TrajectoryCourt se rend sans erreur', false, `${err.name}: ${err.message}`);
   }

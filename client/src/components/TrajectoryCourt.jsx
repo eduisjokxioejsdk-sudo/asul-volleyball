@@ -1,22 +1,16 @@
 // ============================================================================
 // Terrain de trajectoire : un terrain complet aux proportions réelles
-// (18 m × 9 m, filet au centre) sur lequel on trace et regroupe les flèches
-// d'un joueur.
+// (18 m × 9 m, filet au centre) sur lequel on trace, regroupe et consulte
+// (en mode Flèches ou HeatMap) les frappes d'un joueur avec notations DataVolley.
 //
-//   1er clic = point de départ · 2e clic = point d'arrivée.
-//   • arrivée hors des lignes  → flèche rouge immédiate (issue « out ») ;
-//   • arrivée dans le terrain  → le parent ouvre la popup des issues
-//     (onComplete reçoit alors result = null).
-//
-// Sélection & regroupement :
-//   • un glissement sur le terrain désigne une zone : les flèches traversées
-//     passent en violet « flashy » et sont comptées (en consultation on peut
-//     aussi cliquer directement sur une flèche ; en marquage avec Maj+clic ou
-//     dès qu'une sélection est active) ;
-//   • quand des flèches sont sélectionnées et que `onRegroup` est fourni, le
-//     bouton « Regrouper » apparaît : cliquer dessus puis cliquer sur le
-//     terrain réunit leurs points de départ sur l'emplacement choisi tout en
-//     conservant leurs points d'arrivée.
+// Marquage :
+//   • 1er clic = point de départ · 2e clic = point d'arrivée (ou impact bloc) :
+//       - hors des lignes ou dans le filet → '=' automatique (flèche rouge) ;
+//       - dans la zone de bloc (attaque, affichée en transparence au survol)
+//         → active le tracé d'un 3e point :
+//             • 3e point OUT → '#' automatique (bloc-out, flèche verte) ;
+//             • 3e point dans le terrain → choix entre '+', '0' ou '/' ;
+//       - dans le terrain adverse → popup des notations DataVolley.
 // ============================================================================
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -24,16 +18,29 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { roleColor, roleShort } from '../utils/lineup.js';
 import { ZONE_CELLS, xyFrom } from '../utils/courtGeometry.js';
 import {
+  BLOCK_PREVIEW_COLOR,
+  COLOR_BLUE,
+  COLOR_GREEN,
+  COLOR_RED,
   SELECTION_COLOR,
   TRAJECTORY_COURT,
-  TRAJECTORY_RESULTS,
+  TRAJECTORY_MARKERS,
   TRAJECTORY_VIEWBOX,
   TRAJECTORY_VIEWBOX_STR,
+  attackOriginSide,
+  blockReboundOutcome,
+  blockZoneRect,
+  computeHeatmap,
   countByResult,
-  landingResult,
+  isHoveringNetBand,
+  isPointInBlockZone,
+  isPointNearBlockZone,
+  landingOutcome,
   normalizeRect,
   resultColor,
   resultLabel,
+  resultMarkerKey,
+  resultsForKind,
   selectedShotIndexes,
   selectedShots,
   shotPath,
@@ -56,6 +63,7 @@ const KIND_TITLES = {
 function CourtSvg({
   markerId,
   kind,
+  displayMode = 'arrows',
   teams,
   shots,
   start,
@@ -63,8 +71,10 @@ function CourtSvg({
   blockOutPending,
   regrouping,
   regroupHover,
+  readOnly,
   onCourtClick,
   onMove,
+  onLeave,
   selection,
   selectedIndexes,
   dragging,
@@ -77,12 +87,18 @@ function CourtSvg({
 }) {
   const capturedRef = useRef(false);
   const pointOf = (event) => svgPointFromEvent(event.currentTarget, event);
-  const selectable = Boolean(canSelectShots && typeof onSelectStart === 'function');
+  const isHeatmap = displayMode === 'heatmap';
+  const selectable = Boolean(!isHeatmap && canSelectShots && typeof onSelectStart === 'function');
   const selected = useMemo(() => new Set(selectedIndexes || []), [selectedIndexes]);
   const hasSelection = selected.size > 0;
 
+  const heatmap = useMemo(
+    () => (isHeatmap ? computeHeatmap(shots) : null),
+    [isHeatmap, shots]
+  );
+
   const handleClick = (event) => {
-    if (!onCourtClick) return;
+    if (isHeatmap || !onCourtClick) return;
     const point = pointOf(event);
     if (!point) return;
     const shotEl = event.target?.closest?.('[data-shot-index]');
@@ -101,7 +117,9 @@ function CourtSvg({
   };
 
   const handleMove = (event) => {
-    const needPoint = selectable || Boolean(start) || Boolean(regrouping);
+    if (isHeatmap) return;
+    const trackHover = !readOnly && (Boolean(start) || Boolean(blockOutPending) || kind === 'attack');
+    const needPoint = selectable || trackHover || Boolean(regrouping);
     const point = needPoint ? pointOf(event) : null;
     if (!point) return;
 
@@ -118,7 +136,7 @@ function CourtSvg({
       if (startedDrag || dragging) return;
     }
 
-    if (onMove && (start || regrouping || blockOutPending)) {
+    if (onMove && (trackHover || regrouping)) {
       onMove(point);
     }
   };
@@ -136,27 +154,78 @@ function CourtSvg({
     onSelectEnd(pointOf(event));
   };
 
-  // Aperçu du tracé en cours : la couleur annonce déjà si la cible est dehors.
-  const previewResult = start && hover ? landingResult(hover) || 'point' : null;
+  // Zone de bloc en attaque : affichée en transparence au survol (ou pendant le 3e point).
+  const canShowBlockZone = !isHeatmap && !readOnly && !regrouping && kind === 'attack';
+  const blockOrigin = blockOutPending
+    ? attackOriginSide(blockOutPending.start)
+    : attackOriginSide(start);
+  const blockRect = canShowBlockZone ? blockZoneRect(blockOrigin) : null;
+  const hoveringBlock = Boolean(
+    canShowBlockZone &&
+    !blockOutPending &&
+    hover &&
+    isPointInBlockZone(hover, start)
+  );
+  const nearBlockWhileDrawing = Boolean(
+    canShowBlockZone &&
+    !blockOutPending &&
+    start &&
+    hover &&
+    isPointNearBlockZone(hover, start, 7)
+  );
+  const showBlockZone = Boolean(
+    blockRect && (hoveringBlock || nearBlockWhileDrawing || Boolean(blockOutPending))
+  );
+
+  // Survol du filet pendant le placement du 2e point → retour visuel rouge (=).
+  const hoveringNet = Boolean(
+    !isHeatmap &&
+    !readOnly &&
+    !regrouping &&
+    !blockOutPending &&
+    start &&
+    hover &&
+    isHoveringNetBand(hover, start, kind)
+  );
+
+  // Aperçu du tracé en cours (2e point) : couleur adaptée à l'issue détectée.
+  const previewOutcome = start && hover ? landingOutcome(start, hover, kind) : null;
+  const previewStroke = previewOutcome
+    ? previewOutcome.type === 'auto'
+      ? COLOR_RED
+      : previewOutcome.type === 'block'
+        ? BLOCK_PREVIEW_COLOR
+        : COLOR_GREEN
+    : null;
+  const previewMarker = previewOutcome
+    ? previewOutcome.type === 'auto'
+      ? 'eq'
+      : previewOutcome.type === 'block'
+        ? 'block'
+        : 'hash'
+    : null;
 
   return (
     <svg
       viewBox={TRAJECTORY_VIEWBOX_STR}
-      className={`tj-court-svg tj-kind-${kind}${selectable ? ' selectable' : ''}${regrouping ? ' regrouping' : ''} ${className || ''}`}
+      className={`tj-court-svg tj-kind-${kind}${selectable ? ' selectable' : ''}${regrouping ? ' regrouping' : ''}${isHeatmap ? ' heatmap' : ''} ${className || ''}`}
       preserveAspectRatio="xMidYMid meet"
       onClick={handleClick}
       onPointerDown={handlePointerDown}
       onPointerMove={handleMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onPointerLeave={() => {
+        if (onLeave) onLeave();
+      }}
       role="img"
       aria-label={`Terrain de trajectoire — ${teams.left}${teams.right ? ` contre ${teams.right}` : ''}`}
     >
       <defs>
-        {TRAJECTORY_RESULTS.map((r) => (
+        {TRAJECTORY_MARKERS.map((m) => (
           <marker
-            key={r.id}
-            id={`${markerId}-${r.id}`}
+            key={m.key}
+            id={`${markerId}-${m.key}`}
             viewBox="0 0 8 8"
             refX="6.6"
             refY="4"
@@ -164,7 +233,7 @@ function CourtSvg({
             markerHeight="4"
             orient="auto-start-reverse"
           >
-            <path d="M 0 0 L 8 4 L 0 8 z" fill={r.color} />
+            <path d="M 0 0 L 8 4 L 0 8 z" fill={m.color} />
           </marker>
         ))}
 
@@ -180,6 +249,12 @@ function CourtSvg({
         >
           <path d="M 0 0 L 8 4 L 0 8 z" fill={SELECTION_COLOR} />
         </marker>
+
+        {isHeatmap && (
+          <filter id={`${markerId}-heatblur`} x="-15%" y="-15%" width="130%" height="130%">
+            <feGaussianBlur stdDeviation="2.6" />
+          </filter>
+        )}
       </defs>
 
       {/* Zone libre : c'est là qu'on vise un service raté ou un ballon sorti. */}
@@ -192,18 +267,44 @@ function CourtSvg({
         rx="4"
       />
 
-      {/* Terrain : 18 m × 9 m (teinté selon la frappe : service ou attaque) */}
+      {/* Fond du terrain : 18 m × 9 m */}
       <rect
         className="tj-court-field"
         x={TRAJECTORY_COURT.x}
         y={TRAJECTORY_COURT.y}
         width={TRAJECTORY_COURT.w}
         height={TRAJECTORY_COURT.h}
-        stroke="var(--text-primary)"
-        strokeWidth="1.2"
+        stroke="none"
       />
 
-      {/* Lignes d'attaque, à 3 m de chaque côté du filet */}
+      {/* Couche thermique (mode HeatMap uniquement), dessinée sous les lignes du terrain */}
+      {isHeatmap && heatmap && heatmap.cells.length > 0 && (
+        <g className="tj-heatmap-layer" filter={`url(#${markerId}-heatblur)`} pointerEvents="none">
+          {heatmap.cells.map((cell, idx) => (
+            <rect
+              key={`hm-${idx}`}
+              x={cell.x}
+              y={cell.y}
+              width={cell.w}
+              height={cell.h}
+              fill={cell.color}
+              fillOpacity={cell.opacity}
+            />
+          ))}
+        </g>
+      )}
+
+      {/* Contour du terrain et lignes des 3 m (au-dessus de la HeatMap pour rester nets) */}
+      <rect
+        x={TRAJECTORY_COURT.x}
+        y={TRAJECTORY_COURT.y}
+        width={TRAJECTORY_COURT.w}
+        height={TRAJECTORY_COURT.h}
+        fill="none"
+        stroke="var(--text-primary)"
+        strokeWidth="1.2"
+        pointerEvents="none"
+      />
       <line
         x1={TRAJECTORY_COURT.netX - TRAJECTORY_COURT.attack}
         y1={TRAJECTORY_COURT.top}
@@ -212,6 +313,7 @@ function CourtSvg({
         stroke="var(--text-primary)"
         strokeWidth="0.8"
         opacity="0.8"
+        pointerEvents="none"
       />
       <line
         x1={TRAJECTORY_COURT.netX + TRAJECTORY_COURT.attack}
@@ -221,32 +323,122 @@ function CourtSvg({
         stroke="var(--text-primary)"
         strokeWidth="0.8"
         opacity="0.8"
+        pointerEvents="none"
       />
 
-      {/* Filet */}
+      {/* Filet (+ surbrillance rouge quand le 2e point vise le filet) */}
       <rect
-        x={TRAJECTORY_COURT.netX - 0.8}
+        x={TRAJECTORY_COURT.netX - (hoveringNet ? 1.8 : 0.8)}
         y={TRAJECTORY_COURT.top - 4}
-        width="1.6"
+        width={hoveringNet ? 3.6 : 1.6}
         height={TRAJECTORY_COURT.h + 8}
-        fill="var(--accent)"
-        opacity="0.3"
+        fill={hoveringNet ? COLOR_RED : 'var(--accent)'}
+        opacity={hoveringNet ? 0.45 : 0.3}
+        pointerEvents="none"
       />
       <line
         x1={TRAJECTORY_COURT.netX}
         y1={TRAJECTORY_COURT.top}
         x2={TRAJECTORY_COURT.netX}
         y2={TRAJECTORY_COURT.bottom}
-        stroke="var(--text-primary)"
-        strokeWidth="0.7"
-        opacity="0.75"
+        stroke={hoveringNet ? COLOR_RED : 'var(--text-primary)'}
+        strokeWidth={hoveringNet ? 1.3 : 0.7}
+        opacity={hoveringNet ? 0.95 : 0.75}
+        pointerEvents="none"
       />
+      {hoveringNet && (
+        <text
+          x={TRAJECTORY_COURT.netX}
+          y={TRAJECTORY_COURT.bottom + 9}
+          textAnchor="middle"
+          fontSize="4.2"
+          fontWeight="800"
+          fill={COLOR_RED}
+          pointerEvents="none"
+        >
+          FILET (=)
+        </text>
+      )}
 
-      {/* Numérotation des zones (filigrane) pour se repérer comme en DataVolley */}
+      {/* Zone de bloc en transparence au survol (mode Attaque) */}
+      {showBlockZone && blockRect && (
+        <g className="tj-block-zone" pointerEvents="none">
+          <rect
+            x={blockRect.x}
+            y={blockRect.y}
+            width={blockRect.w}
+            height={blockRect.h}
+            fill={hoveringBlock ? 'rgba(245, 158, 11, 0.30)' : 'rgba(245, 158, 11, 0.14)'}
+            stroke="#f59e0b"
+            strokeWidth={hoveringBlock ? 0.9 : 0.6}
+            strokeDasharray={hoveringBlock ? undefined : '2.4 1.8'}
+          />
+          <text
+            x={blockRect.x + blockRect.w / 2}
+            y={blockRect.y + blockRect.h / 2}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            transform={`rotate(-90 ${blockRect.x + blockRect.w / 2} ${blockRect.y + blockRect.h / 2})`}
+            fontSize="4.6"
+            fontWeight="800"
+            letterSpacing="1.2"
+            fill="#fde68a"
+            opacity={hoveringBlock ? 0.95 : 0.65}
+          >
+            BLOC
+          </text>
+        </g>
+      )}
+
+      {/* Points d'impact précis en mode HeatMap */}
+      {isHeatmap && heatmap && heatmap.points.map((pt, idx) => (
+        <circle
+          key={`hmp-${idx}`}
+          cx={pt.x}
+          cy={pt.y}
+          r="1.15"
+          fill="#ffffff"
+          fillOpacity="0.82"
+          stroke="rgba(15, 15, 18, 0.72)"
+          strokeWidth="0.35"
+          pointerEvents="none"
+        />
+      ))}
+
+      {/* Numérotation des zones (filigrane) ou badges % par zone en mode HeatMap */}
       {SIDES.map((side) =>
         ZONE_KEYS.map((zone) => {
           const [depth, width] = ZONE_CELLS[zone];
           const p = xyFrom(depth, width, side);
+          const hitCount = isHeatmap && heatmap ? (heatmap.zoneCounts[side]?.[zone] || 0) : 0;
+          if (isHeatmap && hitCount > 0 && heatmap.total > 0) {
+            const pct = Math.round((hitCount / heatmap.total) * 100);
+            return (
+              <g key={`${side}-${zone}`} pointerEvents="none">
+                <title>{`Zone ${zone} : ${hitCount} impact${hitCount > 1 ? 's' : ''} (${pct} %)`}</title>
+                <rect
+                  x={p.x - 8.5}
+                  y={p.y - 4.2}
+                  width="17"
+                  height="8.4"
+                  rx="2.4"
+                  fill="rgba(15, 15, 18, 0.72)"
+                  stroke="rgba(255, 255, 255, 0.25)"
+                  strokeWidth="0.35"
+                />
+                <text
+                  x={p.x}
+                  y={p.y + 1.4}
+                  textAnchor="middle"
+                  fontSize="4.1"
+                  fontWeight="800"
+                  fill="#ffffff"
+                >
+                  {pct}%
+                </text>
+              </g>
+            );
+          }
           return (
             <text
               key={`${side}-${zone}`}
@@ -257,6 +449,7 @@ function CourtSvg({
               fontWeight="700"
               fill="var(--text-muted)"
               opacity="0.35"
+              pointerEvents="none"
             >
               {zone}
             </text>
@@ -273,6 +466,7 @@ function CourtSvg({
         fontWeight="800"
       >
         {KIND_TITLES[kind] || 'ATTAQUE'}
+        {isHeatmap ? ' · HEATMAP' : ''}
       </text>
 
       {/* Nom du camp à gauche (celui qu'on marque) et de l'adversaire à droite */}
@@ -290,16 +484,16 @@ function CourtSvg({
         {teams.right || 'Adversaire'}
       </text>
 
-      {/* Flèches déjà marquées : trait droit, ou arc de cercle pour les feintes.
-          Celles qui sont sélectionnées passent en violet « flashy » (les autres
-          s'effacent pour bien les distinguer). */}
-      {shots.map((shot, index) => {
-        const color = resultColor(shot.result);
+      {/* Flèches (mode Flèches uniquement) */}
+      {!isHeatmap && shots.map((shot, index) => {
+        const shotKind = shot.kind || (kind === 'serve' ? 'serve' : 'attack');
+        const color = resultColor(shot.result, shotKind);
+        const mKey = resultMarkerKey(shot.result, shotKind);
         const path = shotPath(shot.start, shot.end, shot.result, shot.via);
         const isSelected = selected.has(index);
         const strokeColor = isSelected ? SELECTION_COLOR : color;
-        const isFloatServe = shot.kind === 'serve' && shot.serve_type === 'float';
-        const serveTypeTitle = shot.kind === 'serve' ? (isFloatServe ? ' (Flottant)' : ' (Smashé)') : '';
+        const isFloatServe = shotKind === 'serve' && shot.serve_type === 'float';
+        const serveTypeTitle = shotKind === 'serve' ? (isFloatServe ? ' (Flottant)' : ' (Smashé)') : '';
         return (
           <g
             key={shot.id ?? `${shot.result}-${index}`}
@@ -307,7 +501,7 @@ function CourtSvg({
             className={`${isSelected ? 'tj-shot selected' : 'tj-shot'}${canClickShots ? ' clickable' : ''}`}
             opacity={hasSelection && !isSelected ? 0.22 : 1}
           >
-            <title>{`${resultLabel(shot.result)}${serveTypeTitle} — de (${shot.start.x} ; ${shot.start.y})${shot.via ? ` via (${shot.via.x} ; ${shot.via.y})` : ''} à (${shot.end.x} ; ${shot.end.y})`}</title>
+            <title>{`${resultLabel(shot.result, shotKind)}${serveTypeTitle} — de (${shot.start.x} ; ${shot.start.y})${shot.via ? ` via bloc (${shot.via.x} ; ${shot.via.y})` : ''} à (${shot.end.x} ; ${shot.end.y})`}</title>
             {canSelectShots && (
               <path
                 className="tj-shot-hit"
@@ -336,7 +530,7 @@ function CourtSvg({
               strokeDasharray={isFloatServe ? '3.2 2.4' : undefined}
               strokeLinecap="round"
               opacity={isSelected && regrouping && regroupHover ? 0.35 : 1}
-              markerEnd={isSelected ? `url(#${markerId}-selection)` : `url(#${markerId}-${shot.result})`}
+              markerEnd={isSelected ? `url(#${markerId}-selection)` : `url(#${markerId}-${mKey})`}
             />
             <circle
               cx={shot.start.x}
@@ -353,23 +547,25 @@ function CourtSvg({
         );
       })}
 
-      {/* Aperçu en direct du regroupement : éventail depuis le curseur vers chaque point d'arrivée conservé */}
-      {regrouping && regroupHover && hasSelection && (
+      {/* Aperçu en direct du regroupement */}
+      {!isHeatmap && regrouping && regroupHover && hasSelection && (
         <g className="tj-regroup-preview" pointerEvents="none">
           {selectedIndexes.map((idx) => {
             const shot = shots[idx];
             if (!shot) return null;
-            const previewPath = shotPath(regroupHover, shot.end, shot.result);
+            const shotKind = shot.kind || (kind === 'serve' ? 'serve' : 'attack');
+            const mKey = resultMarkerKey(shot.result, shotKind);
+            const previewPath = shotPath(regroupHover, shot.end, shot.result, shot.via);
             return (
               <path
                 key={`rg-${idx}`}
                 d={previewPath.d}
                 fill="none"
-                stroke={resultColor(shot.result)}
+                stroke={resultColor(shot.result, shotKind)}
                 strokeWidth="1.8"
                 strokeDasharray="3.5 2.2"
                 strokeLinecap="round"
-                markerEnd={`url(#${markerId}-${shot.result})`}
+                markerEnd={`url(#${markerId}-${mKey})`}
                 opacity="0.92"
               />
             );
@@ -393,8 +589,8 @@ function CourtSvg({
         </g>
       )}
 
-      {/* Zone de sélection en cours (ou dernière zone désignée) */}
-      {!regrouping && selection && (selection.w > 0 || selection.h > 0) && (
+      {/* Zone de sélection en cours */}
+      {!isHeatmap && !regrouping && selection && (selection.w > 0 || selection.h > 0) && (
         <rect
           className="tj-sel-rect"
           x={selection.x}
@@ -404,31 +600,46 @@ function CourtSvg({
         />
       )}
 
-      {/* Tracé en cours : départ posé, aperçu jusqu'au curseur */}
-      {start && (
-        <g>
+      {/* Tracé en cours (2e point) : départ posé, aperçu jusqu'au curseur */}
+      {!isHeatmap && start && (
+        <g pointerEvents="none">
           <circle cx={start.x} cy={start.y} r="2.2" fill="var(--accent)" stroke="#151311" strokeWidth="0.4" />
-          {hover && previewResult && (
-            <path
-              d={shotPath(start, hover, previewResult).d}
-              fill="none"
-              stroke={resultColor(previewResult)}
-              strokeWidth="1.1"
-              strokeDasharray="4 3"
-              opacity="0.9"
-            />
+          {hover && previewStroke && (
+            <>
+              <path
+                d={shotPath(start, hover, '#').d}
+                fill="none"
+                stroke={previewStroke}
+                strokeWidth="1.3"
+                strokeDasharray="4 3"
+                markerEnd={previewMarker ? `url(#${markerId}-${previewMarker})` : undefined}
+                opacity="0.92"
+              />
+              {previewOutcome?.type === 'block' && (
+                <circle
+                  cx={hover.x}
+                  cy={hover.y}
+                  r="2.6"
+                  fill="rgba(245, 158, 11, 0.25)"
+                  stroke={BLOCK_PREVIEW_COLOR}
+                  strokeWidth="0.7"
+                />
+              )}
+            </>
           )}
         </g>
       )}
 
-      {/* 3e point (bloc-out ou contre rejoué) : segment attaquant → bloc posé, aperçu jusqu'au curseur */}
-      {blockOutPending && (() => {
-        const pendingResult = blockOutPending.result || 'block_out';
-        const pendingColor = resultColor(pendingResult);
+      {/* 3e point après touche au bloc : OUT → vert (#), dans le terrain → choix (+ / 0 / /) */}
+      {!isHeatmap && blockOutPending && (() => {
+        const rebound = hover ? blockReboundOutcome(hover) : null;
+        const isOutWin = rebound?.type === 'auto';
+        const pendingColor = isOutWin ? COLOR_GREEN : rebound ? COLOR_BLUE : BLOCK_PREVIEW_COLOR;
+        const pendingMarker = isOutWin ? 'hash' : rebound ? 'plus' : 'block';
         return (
           <g pointerEvents="none">
             <path
-              d={shotPath(blockOutPending.start, blockOutPending.via, pendingResult).d}
+              d={shotPath(blockOutPending.start, blockOutPending.via, '#').d}
               fill="none"
               stroke={pendingColor}
               strokeWidth="1.6"
@@ -438,21 +649,33 @@ function CourtSvg({
             <circle
               cx={blockOutPending.via.x}
               cy={blockOutPending.via.y}
-              r="2.1"
-              fill={pendingColor}
+              r="2.2"
+              fill={BLOCK_PREVIEW_COLOR}
               stroke="#151311"
               strokeWidth="0.45"
             />
             {hover && (
-              <path
-                d={shotPath(blockOutPending.via, hover, pendingResult).d}
-                fill="none"
-                stroke={pendingColor}
-                strokeWidth="1.4"
-                strokeDasharray="4 3"
-                markerEnd={`url(#${markerId}-${pendingResult})`}
-                opacity="0.95"
-              />
+              <>
+                <path
+                  d={shotPath(blockOutPending.via, hover, '#').d}
+                  fill="none"
+                  stroke={pendingColor}
+                  strokeWidth="1.5"
+                  strokeDasharray="4 3"
+                  markerEnd={`url(#${markerId}-${pendingMarker})`}
+                  opacity="0.95"
+                />
+                <text
+                  x={hover.x}
+                  y={hover.y - 3.2}
+                  textAnchor="middle"
+                  fontSize="4.4"
+                  fontWeight="800"
+                  fill={pendingColor}
+                >
+                  {isOutWin ? '# (Bloc-out)' : '+ / 0 / /'}
+                </text>
+              </>
             )}
           </g>
         );
@@ -462,23 +685,13 @@ function CourtSvg({
 }
 
 /**
- * Carte d'un joueur : nom au-dessus du terrain, flèches de service / d'attaque.
- *
- * @param {Object} props
- * @param {{number:number,name:string,role:string}} props.player
- * @param {Array} props.shots - flèches du joueur pour le type de frappe courant
- * @param {'serve'|'attack'|'all'} props.kind
- * @param {{left:string,right:string}} props.teams - noms des deux camps
- * @param {(start:Object, end:Object, result:string|null) => void} [props.onComplete]
- * @param {Function} [props.onRemoveLast]
- * @param {(targetShots:Array, newStart:{x:number,y:number}) => void} [props.onRegroup]
- * @param {(targetShots:Array) => void} [props.onDeleteShots]
- * @param {boolean} [props.readOnly] - consultation : aucun nouveau tracé possible
+ * Carte d'un joueur : nom au-dessus du terrain, flèches ou HeatMap de service / d'attaque.
  */
 export default function TrajectoryCourt({
   player,
   shots = [],
   kind,
+  displayMode = 'arrows',
   teams,
   onComplete,
   blockOutPending = null,
@@ -495,21 +708,19 @@ export default function TrajectoryCourt({
   const [start, setStart] = useState(null);
   const [hover, setHover] = useState(null);
   const [expanded, setExpanded] = useState(false);
-  // Zone désignée au glissement et indices sélectionnés sur ce terrain.
   const [selection, setSelection] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [dragging, setDragging] = useState(false);
-  // Mode regroupement : activé au clic sur « Regrouper », attend un clic sur le terrain.
   const [regrouping, setRegrouping] = useState(false);
   const [regroupHover, setRegroupHover] = useState(null);
 
   const dragStateRef = useRef(null);
   const suppressNextClickRef = useRef(false);
 
-  const canRegroup = typeof onRegroup === 'function';
-  const canDelete = typeof onDeleteShots === 'function';
+  const isHeatmap = displayMode === 'heatmap';
+  const canRegroup = !isHeatmap && typeof onRegroup === 'function';
+  const canDelete = !isHeatmap && typeof onDeleteShots === 'function';
 
-  // Garde uniquement les indices valides si la liste des flèches change.
   const selectedIndexes = useMemo(
     () => selectedIds.filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < shots.length),
     [selectedIds, shots.length]
@@ -547,14 +758,12 @@ export default function TrajectoryCourt({
     }
   }, [canDelete, selectedIndexes, shots, clearSelection, onDeleteShots]);
 
-  // Changer d'onglet (services ↔ attaque) ou de joueur réinitialise le tracé et la sélection.
   useEffect(() => {
     setStart(null);
     setHover(null);
     clearSelection();
-  }, [kind, player?.number, clearSelection]);
+  }, [kind, player?.number, displayMode, clearSelection]);
 
-  // Si toutes les flèches sélectionnées disparaissent (filtre / annulation), on sort du mode regroupement.
   useEffect(() => {
     if (regrouping && selectedIndexes.length === 0) {
       setRegrouping(false);
@@ -562,8 +771,6 @@ export default function TrajectoryCourt({
     }
   }, [regrouping, selectedIndexes.length]);
 
-  // Échap annule d'abord le tracé en cours, puis le choix du point de regroupement, puis la sélection.
-  // Suppr / Retour arrière supprime les flèches sélectionnées (hors champ de saisie).
   useEffect(() => {
     if (!start && !regrouping && !blockOutPending && selectedIndexes.length === 0 && !selection) return undefined;
     const onKey = (event) => {
@@ -659,10 +866,10 @@ export default function TrajectoryCourt({
       return;
     }
     const from = start;
-    const result = landingResult(point);
+    const outcome = landingOutcome(from, point, kind);
     setStart(null);
     setHover(null);
-    onComplete(from, point, result);
+    onComplete(from, point, outcome);
   };
 
   const handleCourtMove = (point) => {
@@ -670,8 +877,14 @@ export default function TrajectoryCourt({
       setRegroupHover(point);
       return;
     }
-    if (!readOnly && (start || blockOutPending)) {
+    if (!readOnly && (start || blockOutPending || kind === 'attack')) {
       setHover(point);
+    }
+  };
+
+  const handleCourtLeave = () => {
+    if (!start && !blockOutPending) {
+      setHover(null);
     }
   };
 
@@ -688,7 +901,7 @@ export default function TrajectoryCourt({
       return;
     }
 
-    // 0. 3e point du bloc-out : où la balle est partie après avoir touché le bloc.
+    // 0. 3e point après touche au bloc (OUT → # vert, dans le terrain → popup +, 0 ou /).
     if (!readOnly && blockOutPending && typeof onCompleteBlockOut === 'function') {
       setHover(null);
       onCompleteBlockOut(point);
@@ -715,8 +928,7 @@ export default function TrajectoryCourt({
       return;
     }
 
-    // 3. Mode annotation : clic direct sur une flèche (hors tracé en cours) = sélection/désélection,
-    // clic à vide quand une sélection est active = efface la sélection.
+    // 3. Mode annotation : clic direct sur une flèche (hors tracé en cours) = sélection/désélection.
     if (!start && hitIdx !== null) {
       toggleShotIndex(hitIdx);
       return;
@@ -726,22 +938,22 @@ export default function TrajectoryCourt({
       return;
     }
 
-    // 4. Tracé normal d'une nouvelle flèche en 2 clics.
+    // 4. Tracé normal d'une nouvelle flèche.
     handlePick(point);
   };
 
-  // Compteurs du bas : ceux de la sélection quand des flèches sont désignées,
-  // sinon ceux de toutes les flèches du terrain.
   const countedShots = useMemo(
-    () => selectedShots(shots, selectedIndexes),
-    [shots, selectedIndexes]
+    () => (isHeatmap ? shots : selectedShots(shots, selectedIndexes)),
+    [isHeatmap, shots, selectedIndexes]
   );
   const counts = countByResult(countedShots);
+  const kindResults = useMemo(() => resultsForKind(kind), [kind]);
 
-  const canSelectShots = shots.length > 0 && !start && !regrouping && !blockOutPending;
+  const canSelectShots = !isHeatmap && shots.length > 0 && !start && !regrouping && !blockOutPending;
   const canClickShots = canSelectShots;
 
   const courtProps = {
+    displayMode,
     teams,
     shots,
     start: readOnly ? null : start,
@@ -749,6 +961,7 @@ export default function TrajectoryCourt({
     blockOutPending: readOnly ? null : blockOutPending,
     regrouping,
     regroupHover,
+    readOnly,
     selection,
     selectedIndexes,
     dragging,
@@ -756,6 +969,7 @@ export default function TrajectoryCourt({
     canClickShots,
     onCourtClick: handleCourtClick,
     onMove: handleCourtMove,
+    onLeave: handleCourtLeave,
     onSelectStart: startSelection,
     onSelectMove: moveSelection,
     onSelectEnd: endSelection,
@@ -766,8 +980,8 @@ export default function TrajectoryCourt({
     <div className="tj-card-stats">
       {blockOutPending && (
         <>
-          <span className="tj-regroup-prompt" style={{ color: resultColor(blockOutPending.result || 'block_out') }}>
-            {resultLabel(blockOutPending.result || 'block_out')} : cliquez où la balle est partie après le bloc
+          <span className="tj-regroup-prompt" style={{ borderColor: BLOCK_PREVIEW_COLOR, color: '#fde68a', background: 'rgba(245, 158, 11, 0.22)' }}>
+            Touche au bloc : tracez le 3e point (OUT → # vert · terrain → +, 0 ou /)
           </span>
           {typeof onCancelBlockOut === 'function' && (
             <button
@@ -777,7 +991,7 @@ export default function TrajectoryCourt({
                 setHover(null);
                 onCancelBlockOut();
               }}
-              title="Annuler le bloc-out (Échap)"
+              title="Annuler le tracé au bloc (Échap)"
             >
               Annuler
             </button>
@@ -787,11 +1001,21 @@ export default function TrajectoryCourt({
 
       {!blockOutPending && shots.length === 0 && (
         <span className="tj-hint">
-          {readOnly ? 'Aucune flèche pour ce joueur.' : '1er clic : départ · 2e clic : arrivée.'}
+          {readOnly
+            ? isHeatmap
+              ? 'Aucun impact pour ce joueur.'
+              : 'Aucune flèche pour ce joueur.'
+            : '1er clic : départ · 2e clic : arrivée (ou zone de bloc).'}
         </span>
       )}
 
-      {!blockOutPending && shots.length > 0 && selectedIndexes.length === 0 && !start && (
+      {!blockOutPending && isHeatmap && shots.length > 0 && (
+        <span className="tj-hint">
+          HeatMap · {shots.length} impact{shots.length > 1 ? 's' : ''}
+        </span>
+      )}
+
+      {!blockOutPending && !isHeatmap && shots.length > 0 && selectedIndexes.length === 0 && !start && (
         <span className="tj-hint">
           {readOnly
             ? 'Glissez sur le terrain (ou cliquez sur une flèche) pour sélectionner.'
@@ -799,7 +1023,7 @@ export default function TrajectoryCourt({
         </span>
       )}
 
-      {regrouping && selectedIndexes.length > 0 && (
+      {!isHeatmap && regrouping && selectedIndexes.length > 0 && (
         <>
           <span className="tj-regroup-prompt">
             <Target size={12} />
@@ -816,7 +1040,7 @@ export default function TrajectoryCourt({
         </>
       )}
 
-      {!regrouping && selectedIndexes.length > 0 && (
+      {!isHeatmap && !regrouping && selectedIndexes.length > 0 && (
         <>
           <span className="tj-sel-count" title="Flèches sélectionnées sur ce terrain">
             <Crosshair size={12} />
@@ -864,7 +1088,7 @@ export default function TrajectoryCourt({
         </>
       )}
 
-      {TRAJECTORY_RESULTS.filter((r) => counts[r.id] > 0).map((r) => (
+      {kindResults.filter((r) => counts[r.id] > 0).map((r) => (
         <span key={r.id} className="tj-chip" style={{ borderColor: r.color, color: r.color }}>
           {r.short} {counts[r.id]}
         </span>
@@ -874,7 +1098,7 @@ export default function TrajectoryCourt({
 
   return (
     <div
-      className={`tj-card tj-kind-${kind} ${start || regrouping ? 'drawing' : ''}${readOnly ? ' readonly selectable' : ''}`}
+      className={`tj-card tj-kind-${kind} ${start || regrouping || blockOutPending ? 'drawing' : ''}${readOnly ? ' readonly selectable' : ''}`}
     >
       <div className="tj-card-head">
         <span className="tj-number" style={{ borderColor: roleColor(player?.role) }}>{player?.number}</span>
@@ -902,7 +1126,7 @@ export default function TrajectoryCourt({
         </span>
       </div>
 
-      <CourtSvg markerId={markerId} kind={kind} className={start ? 'drawing' : ''} {...courtProps} />
+      <CourtSvg markerId={markerId} kind={kind} className={start || blockOutPending ? 'drawing' : ''} {...courtProps} />
 
       {renderStatsBar()}
 
@@ -936,11 +1160,13 @@ export default function TrajectoryCourt({
               <CourtSvg markerId={`${markerId}-big`} kind={kind} className="tj-court-big" {...courtProps} />
               {renderStatsBar()}
               <p className="dv-hint">
-                {readOnly
-                  ? canRegroup || canDelete
-                    ? 'Glissez sur le terrain (ou cliquez sur une flèche) pour sélectionner une ou plusieurs flèches, puis utilisez « Regrouper » (pour choisir un départ commun) ou « Supprimer ».'
-                    : 'Consultation : glissez sur le terrain pour désigner une zone — les flèches concernées passent en violet et les compteurs du bas se limitent à cette sélection.'
-                  : '1er clic : point de départ · 2e clic : point d’arrivée. Glissez sur le terrain (ou Maj+clic sur une flèche) pour sélectionner une ou des flèches afin de les regrouper ou les supprimer.'}
+                {isHeatmap
+                  ? 'Mode HeatMap : densité thermique des points d’impact (du bleu au rouge vif) et pourcentage par zone touchée.'
+                  : readOnly
+                    ? canRegroup || canDelete
+                      ? 'Glissez sur le terrain (ou cliquez sur une flèche) pour sélectionner une ou plusieurs flèches, puis utilisez « Regrouper » (pour choisir un départ commun) ou « Supprimer ».'
+                      : 'Consultation : glissez sur le terrain pour désigner une zone — les flèches concernées passent en violet et les compteurs du bas se limitent à cette sélection.'
+                    : '1er clic : point de départ · 2e clic : point d’arrivée (hors limites ou filet = faute « = » rouge ; dans la zone de bloc en attaque = 3e point).'}
               </p>
             </motion.div>
           </motion.div>

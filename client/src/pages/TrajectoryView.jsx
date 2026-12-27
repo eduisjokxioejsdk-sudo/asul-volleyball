@@ -3,12 +3,9 @@
 // par défaut d'une fiche.
 //   • un onglet par équipe (un seul si une seule équipe a été choisie) ;
 //   • Services / Attaque, comme au marquage ;
-//   • un terrain par joueur, agrandissable, sans aucun tracé possible ;
-//   • un glissement sur un terrain désigne une zone : les flèches traversées
-//     passent en violet « flashy » et leur nombre s'affiche ;
-//   • un menu « Filtres » choisit les types de flèches affichés.
-// Aucun enregistrement : la fiche est seulement lue (le marquage se poursuit
-// dans le mode « Annoter »).
+//   • 2 modes de visualisation : Flèches ou HeatMap ;
+//   • consultation et filtrage rapide par notations DataVolley (#, +, !, 0, -, /, =) ;
+//   • en mode Flèches : sélection au glissement (violet), regroupement, vidéos.
 // ============================================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,6 +21,7 @@ import SmartVideoPlayer from '../components/SmartVideoPlayer';
 import useKindShortcut from '../hooks/useKindShortcut';
 import { trajectoryAPI } from '../services/api';
 import {
+  DISPLAY_MODES,
   TRAJECTORY_KINDS,
   countByResult,
   filterShots,
@@ -40,7 +38,23 @@ import {
   shotToRow,
 } from '../utils/trajectory';
 import { formatKeyLabel } from '../utils/shortcuts';
-import { Check, ChevronLeft, ChevronRight, Eye, House, Keyboard, Pencil, Plane, Play, RotateCcw, Save, Users, X } from '../components/icons';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  Flame,
+  House,
+  Keyboard,
+  Pencil,
+  Plane,
+  Play,
+  RotateCcw,
+  Route,
+  Save,
+  Users,
+  X,
+} from '../components/icons';
 
 const TEAM_TABS = [
   { side: 'home', label: 'Équipe 1', icon: House },
@@ -60,7 +74,8 @@ export default function TrajectoryView({ user }) {
   const [error, setError] = useState(null);
   const [side, setSide] = useState('home');
   const [kind, setKind] = useState('serve');
-  const [hidden, setHidden] = useState([]); // issues masquées par le filtre
+  const [displayMode, setDisplayMode] = useState('arrows'); // 'arrows' | 'heatmap'
+  const [hidden, setHidden] = useState([]); // notations masquées par le filtre
   const [zone, setZone] = useState('all'); // poste de départ des attaques affichées
   const [serveType, setServeType] = useState('all'); // type de service affiché ('all', 'smashed', 'float')
   const [flash, setFlash] = useState(null);
@@ -69,8 +84,6 @@ export default function TrajectoryView({ user }) {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [videoClipModal, setVideoClipModal] = useState(null);
   const clipPlayerRef = useRef(null);
-  // Le bouton « Consulter » clignote cinq secondes à l'ouverture : la fiche
-  // s'ouvre désormais en consultation, et non plus en marquage.
   const [blink, setBlink] = useState(true);
 
   const loadedRef = useRef(false);
@@ -85,6 +98,11 @@ export default function TrajectoryView({ user }) {
     setHasSavedEdit(false);
   }, [id]);
 
+  // Réinitialise le filtre de notations au changement Services ↔ Attaque
+  useEffect(() => {
+    setHidden([]);
+  }, [kind]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -93,8 +111,6 @@ export default function TrajectoryView({ user }) {
       setShots(
         (res.data.shots || [])
           .map(shotFromRow)
-          // Une feinte (ou une contrée) n'existe qu'à l'attaque : on garde des
-          // fiches cohérentes même si les données viennent d'une ancienne saisie.
           .map((shot) => ({ ...shot, result: normalizeResultForKind(shot.result, shot.kind) }))
       );
       setError(null);
@@ -114,7 +130,7 @@ export default function TrajectoryView({ user }) {
     flashTimer.current = setTimeout(() => setFlash(null), 2500);
   }, []);
 
-  // Sauvegarde automatique lorsqu'un regroupement de flèches est effectué.
+  // Sauvegarde automatique lorsqu'un regroupement ou une suppression est effectué.
   useEffect(() => {
     if (!loadedRef.current || !dirtyRef.current) return undefined;
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -141,14 +157,11 @@ export default function TrajectoryView({ user }) {
     if (blinkTimer.current) clearTimeout(blinkTimer.current);
   }, []);
 
-  // Le clignotement du bouton « Consulter » s'arrête de lui-même au bout de
-  // cinq secondes.
   useEffect(() => {
     blinkTimer.current = setTimeout(() => setBlink(false), 5000);
     return () => { if (blinkTimer.current) clearTimeout(blinkTimer.current); };
   }, []);
 
-  // Raccourci configurable : une seule touche bascule Services ↔ Attaque.
   const toggleKind = useCallback(() => {
     setKind((prev) => {
       const next = prev === 'serve' ? 'attack' : 'serve';
@@ -182,9 +195,6 @@ export default function TrajectoryView({ user }) {
     () => shots.filter((s) => s.team_side === side && s.kind === kind),
     [shots, side, kind]
   );
-  // Le filtre ne joue que sur l'affichage : rien n'est modifié dans la fiche.
-  // Le tri par poste de départ ne concerne que les attaques (les services
-  // restent affichés) : il précède le filtre des issues.
   const zoneShots = useMemo(
     () =>
       filterShotsByServeType(
@@ -194,9 +204,35 @@ export default function TrajectoryView({ user }) {
     [sideShots, zone, side, serveType]
   );
   const shownShots = useMemo(() => filterShots(zoneShots, hidden), [zoneShots, hidden]);
-  const recap = useMemo(() => countByResult(shownShots), [shownShots]);
+  const totalByNotation = useMemo(() => countByResult(zoneShots), [zoneShots]);
   const filterResults = useMemo(() => resultsForKind(kind), [kind]);
   const kindLabel = kindLabelOf(kind);
+
+  const allNotationIds = useMemo(() => filterResults.map((r) => r.id), [filterResults]);
+  const activeHidden = useMemo(
+    () => hidden.filter((hid) => allNotationIds.includes(hid)),
+    [hidden, allNotationIds]
+  );
+  const isAllNotations = activeHidden.length === 0;
+
+  // Clic rapide sur une pastille de notation DataVolley :
+  //   • si « Toutes » est actif → isole cette notation en un clic ;
+  //   • sinon → active/désactive cette notation (et revient à « Toutes » si vide).
+  const handleNotationPillClick = useCallback(
+    (rid) => {
+      if (isAllNotations) {
+        setHidden(allNotationIds.filter((x) => x !== rid));
+        return;
+      }
+      if (activeHidden.includes(rid)) {
+        setHidden(activeHidden.filter((x) => x !== rid));
+      } else {
+        const next = [...activeHidden, rid];
+        setHidden(next.length >= allNotationIds.length ? [] : next);
+      }
+    },
+    [isAllNotations, allNotationIds, activeHidden]
+  );
 
   const handleRegroup = useCallback(
     (player, targetShots, newStart) => {
@@ -369,6 +405,25 @@ export default function TrajectoryView({ user }) {
               >
                 <Keyboard size={12} /> {formatKeyLabel(shortcuts.toggleKind)}
               </span>
+
+              {/* Sélecteur des 2 modes de consultation : Flèches ou HeatMap */}
+              <div className="dv-stat-tabs tj-view-modes" role="group" aria-label="Mode d'affichage">
+                {DISPLAY_MODES.map((m) => {
+                  const ModeIcon = m.id === 'heatmap' ? Flame : Route;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`video-tab ${displayMode === m.id ? 'active' : ''}`}
+                      onClick={() => setDisplayMode(m.id)}
+                      title={m.id === 'heatmap' ? 'Afficher la carte de chaleur des impacts' : 'Afficher les flèches de trajectoire'}
+                    >
+                      <ModeIcon size={13} /> {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <span className="tj-toolbar-team">
                 {currentName}
                 {opponentName ? ` vs ${opponentName}` : ''}
@@ -396,26 +451,62 @@ export default function TrajectoryView({ user }) {
             {flash && <div className={`live-msg ${flash.ok ? 'ok' : 'err'}`}>{flash.text}</div>}
 
             <p className="dv-hint">
-              Glissez sur un terrain (ou cliquez sur une flèche) pour sélectionner une ou plusieurs flèches : elles passent
-              en violet, les compteurs se limitent à cette sélection et les boutons « Regrouper » (départ commun) et
-              « Supprimer » s’affichent. Cliquez sur l’icône d’agrandissement pour zoomer sur un joueur, utilisez « Filtres »
-              pour trier les issues et « Poste de départ » pour filtrer les attaques par zone (4, 3, 2 ou arrière).
+              {displayMode === 'heatmap'
+                ? 'Mode HeatMap : visualisez la densité thermique des zones d’impact de chaque joueur (du bleu au rouge vif) et le pourcentage par zone. Cliquez sur les notations DataVolley ci-dessous pour filtrer la HeatMap par résultat (ex. uniquement # ou =).'
+                : 'Mode Flèches : cliquez sur une notation DataVolley ci-dessous pour filtrer instantanément les trajectoires affichées. Glissez sur un terrain (ou cliquez sur une flèche) pour sélectionner, regrouper ou supprimer des flèches.'}
             </p>
 
+            {/* Barre de consultation rapide par notations DataVolley */}
             <div className="tj-recap">
               <span className="tj-recap-label">
-                {kindLabel} — {currentName} · {shownShots.length} flèche{shownShots.length > 1 ? 's' : ''} affichée{shownShots.length > 1 ? 's' : ''}
+                {kindLabel} — {currentName} · {shownShots.length} / {zoneShots.length} {displayMode === 'heatmap' ? 'impact' : 'flèche'}{shownShots.length > 1 ? 's' : ''}
               </span>
-              {filterResults.filter((r) => recap[r.id] > 0).map((r) => (
-                <span key={r.id} className="tj-chip" style={{ borderColor: r.color, color: r.color }}>
-                  {r.label} {recap[r.id]}
+
+              <button
+                type="button"
+                className={`tj-notation-pill ${isAllNotations ? 'active' : ''}`}
+                onClick={() => setHidden([])}
+                title="Afficher toutes les notations DataVolley"
+              >
+                Toutes ({zoneShots.length})
+              </button>
+
+              {filterResults.map((r) => {
+                const count = totalByNotation[r.id] || 0;
+                const active = !activeHidden.includes(r.id);
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className={`tj-notation-pill ${active ? 'active' : 'muted'}`}
+                    style={
+                      active
+                        ? { borderColor: r.color, color: r.color, background: 'rgba(255, 255, 255, 0.06)' }
+                        : undefined
+                    }
+                    onClick={() => handleNotationPillClick(r.id)}
+                    title={`${r.label} — cliquez pour filtrer par cette notation`}
+                  >
+                    <span className="tj-filter-dot" style={{ background: r.color }} />
+                    <strong className="pk-mono">{r.short}</strong>
+                    <span>{count}</span>
+                  </button>
+                );
+              })}
+
+              {displayMode === 'heatmap' && (
+                <span className="tj-heatmap-scale" title="Échelle de densité thermique des impacts">
+                  <span>Faible</span>
+                  <span className="tj-heatmap-gradient" />
+                  <span>Fort</span>
                 </span>
-              ))}
+              )}
+
               {shownShots.length === 0 && (
                 <span className="dv-hint">
                   {sideShots.length === 0
                     ? 'Aucune flèche marquée pour l’instant.'
-                    : 'Toutes les flèches sont masquées par le filtre.'}
+                    : 'Aucune flèche ne correspond aux notations sélectionnées.'}
                 </span>
               )}
             </div>
@@ -437,6 +528,7 @@ export default function TrajectoryView({ user }) {
                     key={`${side}-${kind}-${player.number}`}
                     player={player}
                     kind={kind}
+                    displayMode={displayMode}
                     teams={{ left: currentName, right: opponentName }}
                     shots={shownShots.filter((s) => Number(s.player_number) === player.number)}
                     onRegroup={(targetShots, newStart) => handleRegroup(player, targetShots, newStart)}
@@ -543,9 +635,12 @@ export default function TrajectoryView({ user }) {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span
                     className="tj-chip"
-                    style={{ borderColor: resultColor(activeClipShot.result), color: resultColor(activeClipShot.result) }}
+                    style={{
+                      borderColor: resultColor(activeClipShot.result, activeClipShot.kind),
+                      color: resultColor(activeClipShot.result, activeClipShot.kind),
+                    }}
                   >
-                    {activeClipShot.kind === 'serve' ? 'Service' : 'Attaque'} · {resultLabel(activeClipShot.result)}
+                    {activeClipShot.kind === 'serve' ? 'Service' : 'Attaque'} · {resultLabel(activeClipShot.result, activeClipShot.kind)}
                   </span>
                   {activeClipShot.set_number != null && (
                     <span className="pk-mono" style={{ fontSize: 12, color: '#a1a1aa' }}>
@@ -580,7 +675,7 @@ export default function TrajectoryView({ user }) {
                           color: active ? '#ccfbf1' : '#d4d4d8',
                         }}
                       >
-                        #{idx + 1} · {resultLabel(s.result)} · {mm}:{ss}
+                        #{idx + 1} · {resultLabel(s.result, s.kind)} · {mm}:{ss}
                       </button>
                     );
                   })}

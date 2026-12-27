@@ -2,9 +2,8 @@
 // Rapport global des trajectoires d'une équipe (lecture seule).
 //   • réunit TOUS les matchs où l'équipe a été marquée (équipe 1 ou équipe 2) ;
 //   • un onglet « Tout » rassemble les services et les attaques de chaque joueur ;
-//   • un terrain par joueur, comme dans une fiche, + un tableau de synthèse ;
-//   • le menu « Filtres » choisit les types de flèches affichés.
-// Aucune donnée n'est modifiée : le rapport est calculé à partir des fiches.
+//   • 2 modes de consultation : Flèches ou HeatMap ;
+//   • filtrage rapide par notations DataVolley (#, +, !, 0, -, /, =).
 // ============================================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,6 +16,7 @@ import TrajectoryZoneFilter from '../components/TrajectoryZoneFilter';
 import TrajectoryServeTypeFilter from '../components/TrajectoryServeTypeFilter';
 import { teamsAPI, trajectoryAPI } from '../services/api';
 import {
+  DISPLAY_MODES,
   TRAJECTORY_KINDS,
   countByResult,
   filterShots,
@@ -30,7 +30,7 @@ import {
   teamReport,
 } from '../utils/trajectory';
 import { downloadTrajectoryZip } from '../utils/trajectoryExport';
-import { ChartColumn, Check, Eye, FileDown, House, Plane, Route, Users } from '../components/icons';
+import { ChartColumn, Check, Eye, FileDown, Flame, House, Plane, Route, Users } from '../components/icons';
 
 /** Onglets du rapport : « Tout » réunit services et attaques. */
 const KIND_TABS = [{ id: 'all', label: 'Tout' }, ...TRAJECTORY_KINDS];
@@ -41,15 +41,15 @@ export default function TrajectoryTeamReport() {
   const { teamId } = useParams();
   const navigate = useNavigate();
 
-  const [data, setData] = useState(null); // { team, matches, shots }
+  const [data, setData] = useState(null);
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [kind, setKind] = useState('all');
-  const [hidden, setHidden] = useState([]); // issues masquées par le filtre
-  const [zone, setZone] = useState('all'); // poste de départ des attaques affichées
-  const [serveType, setServeType] = useState('all'); // type de service affiché ('all', 'smashed', 'float')
-  // Matchs retirés du rapport cumulé (vide = toutes les fiches de l'équipe).
+  const [displayMode, setDisplayMode] = useState('arrows'); // 'arrows' | 'heatmap'
+  const [hidden, setHidden] = useState([]);
+  const [zone, setZone] = useState('all');
+  const [serveType, setServeType] = useState('all');
   const [excludedMatchIds, setExcludedMatchIds] = useState([]);
   const [flash, setFlash] = useState(null);
   const [exporting, setExporting] = useState(false);
@@ -70,11 +70,9 @@ export default function TrajectoryTeamReport() {
   }, [teamId]);
 
   useEffect(() => { load(); }, [load]);
-
-  // Changer d'équipe repart de toutes ses fiches (aucun match exclu).
   useEffect(() => { setExcludedMatchIds([]); }, [teamId]);
+  useEffect(() => { setHidden([]); }, [kind]);
 
-  // Le sélecteur d'équipe permet de changer de rapport sans revenir à l'accueil.
   useEffect(() => {
     teamsAPI.getAll()
       .then((res) => setTeams(res.data.teams || []))
@@ -94,9 +92,6 @@ export default function TrajectoryTeamReport() {
   const teamName = team?.name || `Équipe ${teamId}`;
   const roster = useMemo(() => rosterOf(team), [team]);
 
-  // Sélection des matchs réunis : par défaut toutes les fiches de l'équipe.
-  // Décocher un match retire ses flèches du tableau, des terrains et de l'export,
-  // sans jamais modifier les fiches elles-mêmes.
   const matches = useMemo(() => data?.matches || [], [data]);
   const excludedSet = useMemo(() => new Set(excludedMatchIds.map(Number)), [excludedMatchIds]);
   const includedMatches = useMemo(
@@ -113,8 +108,6 @@ export default function TrajectoryTeamReport() {
   );
   const allIncluded = includedMatches.length === matches.length;
   const kindShots = useMemo(() => shotsOfKind(allShots, kind), [allShots, kind]);
-  // Le tri par poste de départ ne concerne que les attaques : les services
-  // restent affichés. L'équipe du rapport occupe toujours la moitié gauche.
   const zoneShots = useMemo(
     () =>
       filterShotsByServeType(
@@ -124,28 +117,45 @@ export default function TrajectoryTeamReport() {
     [kindShots, zone, serveType]
   );
   const shownShots = useMemo(() => filterShots(zoneShots, hidden), [zoneShots, hidden]);
-  const recap = useMemo(() => countByResult(shownShots), [shownShots]);
+  const totalByNotation = useMemo(() => countByResult(zoneShots), [zoneShots]);
   const filterResults = useMemo(() => resultsForKind(kind), [kind]);
-  // Le tableau de synthèse suit exactement le mode et le poste choisis :
-  // « Attaque » ne compte que les attaques, « Attaque + poste 4 » seulement les
-  // attaques parties de la zone 4, « Services » seulement les services.
   const summary = useMemo(() => teamReport(zoneShots, roster), [zoneShots, roster]);
   const kindLabel = kindLabelOf(kind);
+
+  const allNotationIds = useMemo(() => filterResults.map((r) => r.id), [filterResults]);
+  const activeHidden = useMemo(
+    () => hidden.filter((hid) => allNotationIds.includes(hid)),
+    [hidden, allNotationIds]
+  );
+  const isAllNotations = activeHidden.length === 0;
+
+  const handleNotationPillClick = useCallback(
+    (rid) => {
+      if (isAllNotations) {
+        setHidden(allNotationIds.filter((x) => x !== rid));
+        return;
+      }
+      if (activeHidden.includes(rid)) {
+        setHidden(activeHidden.filter((x) => x !== rid));
+      } else {
+        const next = [...activeHidden, rid];
+        setHidden(next.length >= allNotationIds.length ? [] : next);
+      }
+    },
+    [isAllNotations, allNotationIds, activeHidden]
+  );
 
   const toggleResult = (resultId) =>
     setHidden((prev) => (prev.includes(resultId) ? prev.filter((x) => x !== resultId) : [...prev, resultId]));
 
-  // --- Sélection des matchs du rapport cumulé --------------------------------
   const toggleMatch = (matchId) =>
     setExcludedMatchIds((prev) =>
       prev.includes(matchId) ? prev.filter((id) => id !== matchId) : [...prev, matchId]
     );
 
   const selectAllMatches = () => setExcludedMatchIds([]);
-
   const selectNoMatches = () => setExcludedMatchIds(matches.map((m) => m.id));
 
-  // Exporte le rapport en dossier ZIP (visualiseur hors ligne, lecture seule).
   const exportZip = useCallback(async () => {
     if (!team || exporting || includedMatches.length === 0) return;
     setExporting(true);
@@ -163,14 +173,13 @@ export default function TrajectoryTeamReport() {
         allShots
       );
       notify(true, 'Dossier ZIP téléchargé.');
-    } catch (err) {
+    } catch {
       notify(false, 'Échec de l’export.');
     } finally {
       setExporting(false);
     }
   }, [team, teamName, allShots, exporting, notify, includedMatches.length, matches.length, allIncluded]);
 
-  // --- Rendu ----------------------------------------------------------------
   if (loading) {
     return (
       <div className="video-dashboard tj-page">
@@ -260,6 +269,23 @@ export default function TrajectoryTeamReport() {
                   </button>
                 ))}
               </div>
+
+              <div className="dv-stat-tabs tj-view-modes" role="group" aria-label="Mode d'affichage">
+                {DISPLAY_MODES.map((m) => {
+                  const ModeIcon = m.id === 'heatmap' ? Flame : Route;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`video-tab ${displayMode === m.id ? 'active' : ''}`}
+                      onClick={() => setDisplayMode(m.id)}
+                    >
+                      <ModeIcon size={13} /> {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <span className="tj-toolbar-team">
                 {teamName} · {includedMatches.length} / {matches.length} match{matches.length > 1 ? 's' : ''} inclus · {allShots.length} flèche{allShots.length > 1 ? 's' : ''}
               </span>
@@ -279,12 +305,9 @@ export default function TrajectoryTeamReport() {
             {flash && <div className={`live-msg ${flash.ok ? 'ok' : 'err'}`}>{flash.text}</div>}
 
             <p className="dv-hint">
-              Rapport cumulé : toutes les fiches cochées de <strong>{teamName}</strong> sont réunies (par défaut,
-              toutes). Décochez un match pour l’exclure du tableau, des terrains et de l’export ZIP — les fiches
-              elles-mêmes ne sont pas modifiées. L’onglet « Tout » rassemble les services et les attaques de chaque
-              joueur ; les autres onglets isolent un type de frappe et le tableau ne garde alors que les colonnes de ce
-              type. « Poste de départ » limite les attaques à la zone d’où part la flèche (4, 3, 2 ou arrière), dans le
-              tableau comme sur les terrains. Cliquez sur un terrain pour l’agrandir.
+              Rapport cumulé : toutes les fiches cochées de <strong>{teamName}</strong> sont réunies. Basculez entre
+              <strong> Flèches</strong> et <strong>HeatMap</strong> et cliquez sur les notations DataVolley pour filtrer
+              l’affichage joueur par joueur.
             </p>
 
             {data.matches.length === 0 ? (
@@ -370,102 +393,138 @@ export default function TrajectoryTeamReport() {
                   </div>
                 ) : (
                   <>
-                  <div className="tj-recap">
-                    <span className="tj-recap-label">
-                      {kindLabel} — {teamName} · {shownShots.length} flèche{shownShots.length > 1 ? 's' : ''} affichée{shownShots.length > 1 ? 's' : ''}
-                    </span>
-                    {filterResults.filter((r) => recap[r.id] > 0).map((r) => (
-                      <span key={r.id} className="tj-chip" style={{ borderColor: r.color, color: r.color }}>
-                        {r.label} {recap[r.id]}
+                    <div className="tj-recap">
+                      <span className="tj-recap-label">
+                        {kindLabel} — {teamName} · {shownShots.length} / {zoneShots.length} {displayMode === 'heatmap' ? 'impact' : 'flèche'}{shownShots.length > 1 ? 's' : ''}
                       </span>
-                    ))}
-                    {shownShots.length === 0 && (
-                      <span className="dv-hint">
-                        {kindShots.length === 0
-                          ? 'Aucune flèche marquée pour l’instant.'
-                          : 'Toutes les flèches sont masquées par le filtre.'}
-                      </span>
-                    )}
-                  </div>
-  
-                  <div className="report-wrap">
-                    <table className="report report-compact tj-report-table">
-                      <caption
-                        style={{
-                          captionSide: 'top',
-                          textAlign: 'left',
-                          padding: '0 0 8px',
-                          fontSize: 12,
-                          color: 'var(--text-secondary)',
-                        }}
+
+                      <button
+                        type="button"
+                        className={`tj-notation-pill ${isAllNotations ? 'active' : ''}`}
+                        onClick={() => setHidden([])}
                       >
-                        Tableau — {kindLabel}
-                        {kind !== 'serve' && zone !== 'all' ? ` · poste ${zone === 'arriere' ? 'arrière' : zone}` : ''}
-                        {' · '}
-                        {zoneShots.length} flèche{zoneShots.length > 1 ? 's' : ''} prise{zoneShots.length > 1 ? 's' : ''} en compte
-                      </caption>
-                      <thead>
-                        <tr className="group-row">
-                          <th className="name">Joueur</th>
-                          {(kind === 'all' || kind === 'serve') && <th>Services</th>}
-                          {(kind === 'all' || kind === 'attack') && <th>Attaque</th>}
-                          <th>Total</th>
-                          {filterResults.map((r) => (
-                            <th key={r.id} style={{ color: r.color }}>{r.short}</th>
-                          ))}
-                          <th>Réussite</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {summary.players.map((p) => (
-                          <tr key={p.player_number}>
-                            <td className="name">{p.player_number} · {p.name || `N°${p.player_number}`}</td>
-                            {(kind === 'all' || kind === 'serve') && <td>{p.serveTotal}</td>}
-                            {(kind === 'all' || kind === 'attack') && <td>{p.attackTotal}</td>}
-                            <td><strong>{p.total}</strong></td>
-                            {filterResults.map((r) => (
-                              <td key={r.id}>{p.counts[r.id] || ''}</td>
-                            ))}
-                            <td>{p.total ? `${Math.round(p.successRate * 100)} %` : '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr className="team-row">
-                          <td className="name">Total équipe</td>
-                          {(kind === 'all' || kind === 'serve') && <td>{summary.serveTotal}</td>}
-                          {(kind === 'all' || kind === 'attack') && <td>{summary.attackTotal}</td>}
-                          <td><strong>{summary.total}</strong></td>
-                          {filterResults.map((r) => (
-                            <td key={r.id}>{summary.counts[r.id] || ''}</td>
-                          ))}
-                          <td>{summary.total ? `${Math.round(summary.successRate * 100)} %` : '—'}</td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-  
-                  {summary.players.length === 0 ? (
-                    <div className="tj-empty">
-                      <p>Aucun joueur dans l’effectif de <strong>{teamName}</strong>.</p>
-                      <button className="btn btn-secondary" onClick={() => navigate('/teams')}>
-                        <Users size={14} /> Ouvrir les équipes
+                        Toutes ({zoneShots.length})
                       </button>
+
+                      {filterResults.map((r) => {
+                        const count = totalByNotation[r.id] || 0;
+                        const active = !activeHidden.includes(r.id);
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            className={`tj-notation-pill ${active ? 'active' : 'muted'}`}
+                            style={
+                              active
+                                ? { borderColor: r.color, color: r.color, background: 'rgba(255, 255, 255, 0.06)' }
+                                : undefined
+                            }
+                            onClick={() => handleNotationPillClick(r.id)}
+                            title={r.label}
+                          >
+                            <span className="tj-filter-dot" style={{ background: r.color }} />
+                            <strong className="pk-mono">{r.short}</strong>
+                            <span>{count}</span>
+                          </button>
+                        );
+                      })}
+
+                      {displayMode === 'heatmap' && (
+                        <span className="tj-heatmap-scale">
+                          <span>Faible</span>
+                          <span className="tj-heatmap-gradient" />
+                          <span>Fort</span>
+                        </span>
+                      )}
+
+                      {shownShots.length === 0 && (
+                        <span className="dv-hint">
+                          {kindShots.length === 0
+                            ? 'Aucune flèche marquée pour l’instant.'
+                            : 'Aucune flèche ne correspond aux notations sélectionnées.'}
+                        </span>
+                      )}
                     </div>
-                  ) : (
-                    <div className="tj-grid">
-                      {summary.players.map((p) => (
-                        <TrajectoryCourt
-                          key={`${kind}-${p.player_number}`}
-                          player={{ number: p.player_number, name: p.name, role: p.role }}
-                          kind={kind}
-                          teams={{ left: teamName, right: 'Adversaire' }}
-                          shots={shownShots.filter((s) => Number(s.player_number) === p.player_number)}
-                          readOnly
-                        />
-                      ))}
+
+                    <div className="report-wrap">
+                      <table className="report report-compact tj-report-table">
+                        <caption
+                          style={{
+                            captionSide: 'top',
+                            textAlign: 'left',
+                            padding: '0 0 8px',
+                            fontSize: 12,
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          Tableau — {kindLabel}
+                          {kind !== 'serve' && zone !== 'all' ? ` · poste ${zone === 'arriere' ? 'arrière' : zone}` : ''}
+                          {' · '}
+                          {zoneShots.length} flèche{zoneShots.length > 1 ? 's' : ''} prise{zoneShots.length > 1 ? 's' : ''} en compte
+                        </caption>
+                        <thead>
+                          <tr className="group-row">
+                            <th className="name">Joueur</th>
+                            {(kind === 'all' || kind === 'serve') && <th>Services</th>}
+                            {(kind === 'all' || kind === 'attack') && <th>Attaque</th>}
+                            <th>Total</th>
+                            {filterResults.map((r) => (
+                              <th key={r.id} style={{ color: r.color }}>{r.short}</th>
+                            ))}
+                            <th>Réussite (#)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {summary.players.map((p) => (
+                            <tr key={p.player_number}>
+                              <td className="name">{p.player_number} · {p.name || `N°${p.player_number}`}</td>
+                              {(kind === 'all' || kind === 'serve') && <td>{p.serveTotal}</td>}
+                              {(kind === 'all' || kind === 'attack') && <td>{p.attackTotal}</td>}
+                              <td><strong>{p.total}</strong></td>
+                              {filterResults.map((r) => (
+                                <td key={r.id}>{p.counts[r.id] || ''}</td>
+                              ))}
+                              <td>{p.total ? `${Math.round(p.successRate * 100)} %` : '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr className="team-row">
+                            <td className="name">Total équipe</td>
+                            {(kind === 'all' || kind === 'serve') && <td>{summary.serveTotal}</td>}
+                            {(kind === 'all' || kind === 'attack') && <td>{summary.attackTotal}</td>}
+                            <td><strong>{summary.total}</strong></td>
+                            {filterResults.map((r) => (
+                              <td key={r.id}>{summary.counts[r.id] || ''}</td>
+                            ))}
+                            <td>{summary.total ? `${Math.round(summary.successRate * 100)} %` : '—'}</td>
+                          </tr>
+                        </tfoot>
+                      </table>
                     </div>
-                )}
+
+                    {summary.players.length === 0 ? (
+                      <div className="tj-empty">
+                        <p>Aucun joueur dans l’effectif de <strong>{teamName}</strong>.</p>
+                        <button className="btn btn-secondary" onClick={() => navigate('/teams')}>
+                          <Users size={14} /> Ouvrir les équipes
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="tj-grid">
+                        {summary.players.map((p) => (
+                          <TrajectoryCourt
+                            key={`${kind}-${p.player_number}`}
+                            player={{ number: p.player_number, name: p.name, role: p.role }}
+                            kind={kind}
+                            displayMode={displayMode}
+                            teams={{ left: teamName, right: 'Adversaire' }}
+                            shots={shownShots.filter((s) => Number(s.player_number) === p.player_number)}
+                            readOnly
+                          />
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </>
@@ -476,4 +535,3 @@ export default function TrajectoryTeamReport() {
     </div>
   );
 }
-

@@ -1,26 +1,13 @@
 // ============================================================================
 // Export d'une fiche de trajectoire en dossier ZIP autonome (lecture seule).
 //
-// Le ZIP contient :
-//   • trajectoires.html  la page (s'ouvre au double-clic, sans serveur) ;
-//   • trajectoires.css   les styles du visualiseur ;
-//   • trajectoires.js    la logique du visualiseur (vanilla JS, lecture seule) ;
-//   • data.js            les données du match (window.TRAJ_DATA = {...}) ;
-//   • lisez-moi.txt      deux mots d'explication.
-//
-// Seul data.js change d'un match à l'autre : les trois autres fichiers sont
-// statiques, ce qui garde le visualiseur identique partout.
-//
 // Le visualiseur reprend les fonctions de la consultation de l'application :
-// onglets d'équipe, Services / Attaque, filtre des issues, agrandissement, et
-// désignation d'une zone au glissement de la souris (les flèches traversées
-// passent en violet et leur nombre s'affiche).
-//
-// Les données sont chargées par <script src="data.js"> et non par fetch() :
-// un fetch d'un fichier local est bloqué sous file:// par les navigateurs.
+// onglets d'équipe, Services / Attaque, modes Flèches / HeatMap, filtre par
+// notations DataVolley (#, +, !, 0, -, /, =), agrandissement et désignation
+// d'une zone au glissement de la souris.
 // ============================================================================
 
-import { rosterOf } from './trajectory.js';
+import { normalizeResultForKind, rosterOf } from './trajectory.js';
 
 /** Nom de fichier sûr pour un nom de match (« A vs B » → « a-vs-b »). */
 export function slugify(name) {
@@ -49,7 +36,7 @@ function normalizeShot(shot) {
     start: { x: Number(start?.x) || 0, y: Number(start?.y) || 0 },
     via,
     end: { x: Number(end?.x) || 0, y: Number(end?.y) || 0 },
-    result: shot?.result || 'out',
+    result: normalizeResultForKind(shot?.result, kind),
     serve_type: kind === 'serve' ? (shot?.serve_type === 'float' ? 'float' : 'smashed') : null,
   };
 }
@@ -83,7 +70,7 @@ export function renderDataScript(data) {
   return `window.TRAJ_DATA = ${JSON.stringify(data).replace(/</g, '\\u003c')};\n`;
 }
 
-/** Page du visualiseur : un conteneur, la fenêtre d'agrandissement, 3 scripts. */
+/** Page du visualiseur : un conteneur, la fenêtre d'agrandissement, 2 scripts. */
 export const VIEWER_HTML = `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -143,7 +130,6 @@ body { font-family: var(--font-body); background: var(--bg-deep); color: var(--t
 .tj-toolbar-team { color: var(--text-secondary); font-size: 13px; font-weight: 600; }
 .tj-spacer { flex: 1; }
 
-/* Tri des attaques par poste de départ (zone 4, 3, 2 ou arrière). */
 .tj-zone-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
 .tj-zone-filter-label { font-weight: 700; }
 .tj-zone-filter select { font: inherit; font-size: 12px; padding: 5px 8px; border: 1px solid var(--border-hover); border-radius: var(--radius); background: var(--bg-tertiary); color: var(--text-primary); }
@@ -154,13 +140,16 @@ body { font-family: var(--font-body); background: var(--bg-deep); color: var(--t
 .tj-filter-item { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; color: var(--text-secondary); font: inherit; font-size: 13px; padding: 7px 8px; border-radius: 6px; cursor: pointer; text-align: left; }
 .tj-filter-item:hover { background: rgba(255, 255, 255, 0.05); }
 .tj-filter-item.off { opacity: 0.45; }
-.tj-filter-dot { width: 10px; height: 10px; border-radius: 50%; }
+.tj-filter-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .tj-filter-check { width: 14px; font-family: var(--font-mono); }
 .tj-filter-actions { display: flex; gap: 6px; margin-top: 6px; border-top: 1px solid var(--border-subtle); padding-top: 6px; }
 
 .tj-recap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; font-size: 13px; color: var(--text-muted); }
 .tj-recap-label { font-weight: 600; color: var(--text-secondary); }
 .tj-chip { font-size: 11px; font-weight: 700; border: 1px solid; border-radius: 999px; padding: 2px 8px; }
+.tj-notation-pill { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 11.5px; font-weight: 700; border: 1.5px solid var(--border-hover); border-radius: 999px; padding: 3px 10px; color: var(--text-secondary); background: rgba(255,255,255,0.03); cursor: pointer; }
+.tj-notation-pill.active { border-color: var(--accent); color: var(--text-primary); background: rgba(200,150,92,0.16); }
+.tj-notation-pill.muted { opacity: 0.45; }
 
 .tj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .tj-card { display: flex; flex-direction: column; gap: 8px; background: var(--bg-secondary); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 10px; }
@@ -175,6 +164,7 @@ body { font-family: var(--font-body); background: var(--bg-deep); color: var(--t
 .tj-hint { color: var(--text-muted); font-size: 12px; }
 
 .tj-court-svg { width: 100%; height: auto; border-radius: 8px; background: rgba(255, 255, 255, 0.02); cursor: crosshair; touch-action: none; }
+.tj-court-svg.heatmap { cursor: default; }
 .tj-court-svg.tj-kind-serve { background: rgba(88, 124, 172, 0.16); }
 .tj-court-svg.tj-kind-attack { background: rgba(200, 150, 92, 0.15); }
 .tj-court-free { fill: rgba(200, 150, 92, 0.05); }
@@ -187,8 +177,6 @@ body { font-family: var(--font-body); background: var(--bg-deep); color: var(--t
 .tj-kind-attack .tj-court-kind { fill: var(--accent-soft); }
 .tj-court-big { width: 100%; }
 
-/* Désignation d'une zone au glissement : cadre violet, flèches traversées en
-   violet « flashy » (les autres s'effacent) et compteur par joueur. */
 .tj-sel-rect { fill: rgba(192, 38, 255, 0.16); stroke: #c026ff; stroke-width: 0.8; stroke-dasharray: 3 2; pointer-events: none; }
 .tj-sel-count { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #c026ff; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; color: #ecc0ff; background: rgba(192, 38, 255, 0.2); }
 .tj-sel-count[hidden] { display: none; }
@@ -201,7 +189,7 @@ body { font-family: var(--font-body); background: var(--bg-deep); color: var(--t
 @media (max-width: 720px) { .tj-grid { grid-template-columns: 1fr; } }
 `;
 
-/** Logique du visualiseur : terrains, onglets, filtre et agrandissement. */
+/** Logique du visualiseur : terrains, onglets, notations DataVolley, HeatMap et agrandissement. */
 export const VIEWER_JS = `(function () {
   'use strict';
 
@@ -210,22 +198,46 @@ export const VIEWER_JS = `(function () {
   var zoomEl = document.getElementById('zoom');
   if (!D || !app || !zoomEl) return;
 
-  // ---- Catalogues (identiques à l'application) ---------------------------
-  var RESULTS = {
-    point: { label: 'Point', short: 'Point', color: '#34a853', arc: false },
-    block_out: { label: 'Bloc-out', short: 'Bloc-out', color: '#34a853', arc: false },
-    feinte_point: { label: 'Feinte point', short: 'Feinte pt', color: '#34a853', arc: true },
-    continuite: { label: 'Continuité', short: 'Continuité', color: '#4285f4', arc: false },
-    contre_rejoue: { label: 'Contre rejoué', short: 'Contre rej.', color: '#4285f4', arc: false },
-    feinte_continuite: { label: 'Feinte continuité', short: 'Feinte cont', color: '#4285f4', arc: true },
-    faute: { label: 'Faute', short: 'Faute', color: '#ea4335', arc: false },
-    contree: { label: 'Contrée', short: 'Contrée', color: '#ff8f00', arc: false },
-    out: { label: 'Dehors', short: 'Dehors', color: '#ea4335', arc: false }
+  // ---- Catalogues DataVolley (identiques à l'application) ----------------
+  var LEGACY = {
+    point: '#', block_out: '#', feinte_point: '#',
+    continuite: '+', contre_rejoue: '+', feinte_continuite: '+',
+    contree: '/', faute: '=', out: '='
   };
-  var SERVE_RESULTS = ['point', 'continuite', 'faute', 'out'];
-  var ATTACK_RESULTS = ['point', 'block_out', 'feinte_point', 'feinte_continuite', 'continuite', 'contre_rejoue', 'faute', 'contree', 'out'];
+  var MARKERS = [
+    { key: 'hash', color: '#34a853' },
+    { key: 'plus', color: '#4285f4' },
+    { key: 'excl', color: '#4285f4' },
+    { key: 'zero-attack', color: '#ff8f00' },
+    { key: 'zero-serve', color: '#4285f4' },
+    { key: 'minus', color: '#4285f4' },
+    { key: 'slash', color: '#ea4335' },
+    { key: 'eq', color: '#ea4335' }
+  ];
+  var SERVE_RESULTS = ['#', '+', '!', '0', '-', '='];
+  var ATTACK_RESULTS = ['#', '+', '0', '/', '='];
   var ROLE_COLORS = { setter: '#4c9be8', opposite: '#e8a33d', outside: '#5fbf87', middle: '#b06fd6', libero: '#e8734c', universal: '#8b8b8b' };
   var ROLE_SHORT = { setter: 'PAS', opposite: 'POI', outside: 'RÉC', middle: 'CEN', libero: 'LIB', universal: 'POL' };
+
+  function normRes(id, kind) {
+    var m = LEGACY[id] || id || '=';
+    if (kind === 'serve' && m === '/') return '+';
+    return m;
+  }
+  function resultMeta(id, kind) {
+    var m = normRes(id, kind);
+    if (m === '#') return { short: '#', label: kind === 'serve' ? '# — Ace' : '# — Attaque gagnante', color: '#34a853', marker: 'hash', arc: false };
+    if (m === '+') return { short: '+', label: '+ — Positif', color: '#4285f4', marker: 'plus', arc: false };
+    if (m === '!') return { short: '!', label: '! — Moyen (!)', color: '#4285f4', marker: 'excl', arc: false };
+    if (m === '0') {
+      return kind === 'serve'
+        ? { short: '0', label: '0 — Service neutre', color: '#4285f4', marker: 'zero-serve', arc: false }
+        : { short: '0', label: '0 — Attaque rejouée', color: '#ff8f00', marker: 'zero-attack', arc: false };
+    }
+    if (m === '-') return { short: '-', label: '- — Négatif (-)', color: '#4285f4', marker: 'minus', arc: false };
+    if (m === '/') return { short: '/', label: '/ — Contre gagnant', color: '#ea4335', marker: 'slash', arc: false };
+    return { short: '=', label: '= — Faute (out / filet)', color: '#ea4335', marker: 'eq', arc: false };
+  }
 
   // ---- Géométrie du terrain (1 unité = 10 cm) ----------------------------
   var U = 10, M = 9, FREE = 5;
@@ -269,15 +281,56 @@ export const VIEWER_JS = `(function () {
     if (shot.via && isFinite(shot.via.x) && isFinite(shot.via.y)) {
       return 'M ' + r1(shot.start.x) + ' ' + r1(shot.start.y) + ' L ' + r1(shot.via.x) + ' ' + r1(shot.via.y) + ' L ' + r1(shot.end.x) + ' ' + r1(shot.end.y);
     }
-    var meta = RESULTS[shot.result];
+    var meta = resultMeta(shot.result, shot.kind);
     return meta && meta.arc ? arcPath(shot.start, shot.end) : straightPath(shot.start, shot.end);
+  }
+
+  // ---- HeatMap thermique -------------------------------------------------
+  var HEAT_STOPS = [
+    { t: 0.0, r: 14, g: 165, b: 233 },
+    { t: 0.28, r: 6, g: 182, b: 212 },
+    { t: 0.5, r: 34, g: 197, b: 94 },
+    { t: 0.72, r: 250, g: 204, b: 21 },
+    { t: 0.88, r: 249, g: 115, b: 22 },
+    { t: 1.0, r: 239, g: 68, b: 68 }
+  ];
+  function heatColor(t) {
+    var c = Math.max(0, Math.min(1, t || 0));
+    for (var i = 0; i < HEAT_STOPS.length - 1; i += 1) {
+      var a = HEAT_STOPS[i], b = HEAT_STOPS[i + 1];
+      if (c <= b.t || i === HEAT_STOPS.length - 2) {
+        var u = Math.max(0, Math.min(1, (c - a.t) / ((b.t - a.t) || 1)));
+        return 'rgb(' + Math.round(a.r + (b.r - a.r) * u) + ',' + Math.round(a.g + (b.g - a.g) * u) + ',' + Math.round(a.b + (b.b - a.b) * u) + ')';
+      }
+    }
+    return 'rgb(239,68,68)';
+  }
+  function computeHeatmap(shots) {
+    var step = 4, sigma = 11, twoSigmaSq = 2 * sigma * sigma, cutSq = (sigma * 2.8) * (sigma * 2.8);
+    var raw = [], maxD = 0;
+    for (var y = VIEWBOX.y; y < VIEWBOX.y + VIEWBOX.h; y += step) {
+      var cy = y + step / 2;
+      for (var x = VIEWBOX.x; x < VIEWBOX.x + VIEWBOX.w; x += step) {
+        var cx = x + step / 2, sum = 0;
+        for (var i = 0; i < shots.length; i += 1) {
+          var dx = cx - shots[i].end.x, dy = cy - shots[i].end.y, dSq = dx * dx + dy * dy;
+          if (dSq <= cutSq) sum += Math.exp(-dSq / twoSigmaSq);
+        }
+        if (sum > 0.02) { raw.push({ x: r1(x), y: r1(y), v: sum }); if (sum > maxD) maxD = sum; }
+      }
+    }
+    var out = [], den = maxD || 1;
+    for (var j = 0; j < raw.length; j += 1) {
+      var t = raw[j].v / den;
+      if (t >= 0.08) out.push({ x: raw[j].x, y: raw[j].y, w: step + 0.5, h: step + 0.5, color: heatColor(t), op: Math.round(Math.min(0.86, 0.16 + 0.7 * Math.pow(t, 0.85)) * 100) / 100 });
+    }
+    return out;
   }
 
   // ---- Désignation d'une zone (mêmes règles que l'application) -----------
   function normalizeRect(a, b) {
     return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
   }
-  // Rognage de Liang-Barsky : le segment traverse-t-il le rectangle ?
   function segmentHitsRect(a, b, rect) {
     var xmin = rect.x, xmax = rect.x + rect.w, ymin = rect.y, ymax = rect.y + rect.h;
     var dx = b.x - a.x, dy = b.y - a.y, t0 = 0, t1 = 1;
@@ -290,10 +343,9 @@ export const VIEWER_JS = `(function () {
     }
     return clip(-dx, a.x - xmin) && clip(dx, xmax - a.x) && clip(-dy, a.y - ymin) && clip(dy, ymax - a.y);
   }
-  // Une feinte est un arc : on l'échantillonne en petits segments.
   function shotPoints(shot) {
     if (shot.via && isFinite(shot.via.x) && isFinite(shot.via.y)) return [shot.start, shot.via, shot.end];
-    var meta = RESULTS[shot.result];
+    var meta = resultMeta(shot.result, shot.kind);
     if (!(meta && meta.arc)) return [shot.start, shot.end];
     var c = arcControl(shot.start, shot.end);
     var pts = [];
@@ -323,8 +375,8 @@ export const VIEWER_JS = `(function () {
     }
     return out;
   }
-  function resultColor(id) { return (RESULTS[id] && RESULTS[id].color) || '#8b8b8b'; }
-  function resultLabel(id) { return (RESULTS[id] && RESULTS[id].label) || 'Issue inconnue'; }
+  function resultColor(id, kind) { return resultMeta(id, kind).color; }
+  function resultLabel(id, kind) { return resultMeta(id, kind).label; }
   function resultsFor(kind) { return kind === 'serve' ? SERVE_RESULTS : ATTACK_RESULTS; }
   function roleColor(r) { return ROLE_COLORS[r] || ROLE_COLORS.universal; }
   function roleShort(r) { return ROLE_SHORT[r] || 'POL'; }
@@ -333,7 +385,6 @@ export const VIEWER_JS = `(function () {
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  // ---- Poste de départ des attaques (zone 4, 3, 2 ou arrière) ------------
   var ATTACK_START_ZONES = [
     { id: '4', label: '4 — avant gauche' },
     { id: '3', label: '3 — avant centre' },
@@ -341,11 +392,6 @@ export const VIEWER_JS = `(function () {
     { id: 'arriere', label: 'Arrière (5, 6, 1, 7, 8, 9)' }
   ];
 
-  /**
-   * Poste de départ d'une attaque, dans le repère de l'équipe marquée : le camp
-   * est partagé en 3 colonnes de 3 m (gauche → 4, centre → 3, droite → 2) et la
-   * ligne d'attaque (3 m du filet) sépare l'avant de l'arrière.
-   */
   function attackZone(start, side) {
     if (!start) return null;
     var depth = side === 'away' ? (RIGHT_X - start.x) / U : (start.x - LEFT_X) / U;
@@ -358,10 +404,6 @@ export const VIEWER_JS = `(function () {
     return 'arriere';
   }
 
-  /**
-   * Attaques dont le départ tombe dans les postes demandés : les services ne
-   * sont pas concernés et restent affichés.
-   */
   function filterByZone(shots, zones, side) {
     var wanted = zones || [];
     if (wanted.length === 0) return shots;
@@ -380,7 +422,7 @@ export const VIEWER_JS = `(function () {
 
   // ---- État --------------------------------------------------------------
   var hasAway = !!D.away;
-  var state = { side: 'home', kind: 'serve', hidden: [], zone: 'all', serveType: 'all', filterOpen: false };
+  var state = { side: 'home', kind: 'serve', mode: 'arrows', hidden: [], zone: 'all', serveType: 'all', filterOpen: false };
 
   function teamOf(side) { return side === 'away' ? D.away : D.home; }
   function teamName(side) {
@@ -398,21 +440,22 @@ export const VIEWER_JS = `(function () {
   function sideShots(side, kind) {
     return D.shots.filter(function (s) { return s.team_side === side && s.kind === kind; });
   }
-  // Le tri par poste de départ ne concerne que les attaques (les services
-  // restent affichés) et précède le filtre des issues, comme dans l'application.
   function zoneShots(side, kind) {
     var byZone = filterByZone(sideShots(side, kind), state.zone === 'all' ? [] : [state.zone], side);
     return filterByServeType(byZone, state.serveType);
   }
   function shownShots(side, kind) {
-    return zoneShots(side, kind).filter(function (s) { return !isHidden(s.result); });
+    return zoneShots(side, kind).filter(function (s) { return !isHidden(normRes(s.result, s.kind)); });
   }
   function playerShots(side, kind, number) {
     return shownShots(side, kind).filter(function (s) { return Number(s.player_number) === Number(number); });
   }
   function countBy(list) {
     var out = {};
-    for (var i = 0; i < list.length; i += 1) { out[list[i].result] = (out[list[i].result] || 0) + 1; }
+    for (var i = 0; i < list.length; i += 1) {
+      var k = normRes(list[i].result, list[i].kind);
+      out[k] = (out[k] || 0) + 1;
+    }
     return out;
   }
   function teamsLabels(side) {
@@ -427,17 +470,28 @@ export const VIEWER_JS = `(function () {
     var mid = 'tjm' + seq;
     var key = courtKey(side, kind, number);
     courtShots[key] = shots;
+    var isHeat = state.mode === 'heatmap';
     var teams = teamsLabels(side);
     var out = [];
-    out.push('<svg viewBox="' + VIEWBOX.x + ' ' + VIEWBOX.y + ' ' + VIEWBOX.w + ' ' + VIEWBOX.h + '" class="tj-court-svg tj-kind-' + kind + (big ? ' tj-court-big' : '') + '" preserveAspectRatio="xMidYMid meet" role="img" data-court="' + esc(key) + '" aria-label="Terrain — ' + esc(teams.left) + '">');
+    out.push('<svg viewBox="' + VIEWBOX.x + ' ' + VIEWBOX.y + ' ' + VIEWBOX.w + ' ' + VIEWBOX.h + '" class="tj-court-svg tj-kind-' + kind + (isHeat ? ' heatmap' : '') + (big ? ' tj-court-big' : '') + '" preserveAspectRatio="xMidYMid meet" role="img"' + (isHeat ? '' : ' data-court="' + esc(key) + '"') + ' aria-label="Terrain — ' + esc(teams.left) + '">');
     out.push('<defs>');
-    Object.keys(RESULTS).forEach(function (rid) {
-      out.push('<marker id="' + mid + '-' + rid + '" viewBox="0 0 8 8" refX="6.6" refY="4" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="' + RESULTS[rid].color + '"></path></marker>');
+    MARKERS.forEach(function (m) {
+      out.push('<marker id="' + mid + '-' + m.key + '" viewBox="0 0 8 8" refX="6.6" refY="4" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="' + m.color + '"></path></marker>');
     });
     out.push('<marker id="' + mid + '-sel" viewBox="0 0 8 8" refX="6.6" refY="4" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="' + SELECT + '"></path></marker>');
+    if (isHeat) out.push('<filter id="' + mid + '-hb" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="2.6"></feGaussianBlur></filter>');
     out.push('</defs>');
     out.push('<rect class="tj-court-free" x="' + VIEWBOX.x + '" y="' + VIEWBOX.y + '" width="' + VIEWBOX.w + '" height="' + VIEWBOX.h + '" rx="4"></rect>');
-    out.push('<rect class="tj-court-field" x="' + COURT.x + '" y="' + COURT.y + '" width="' + COURT.w + '" height="' + COURT.h + '" stroke="#e8e0d5" stroke-width="1.2"></rect>');
+    out.push('<rect class="tj-court-field" x="' + COURT.x + '" y="' + COURT.y + '" width="' + COURT.w + '" height="' + COURT.h + '" stroke="none"></rect>');
+    if (isHeat && shots.length > 0) {
+      var cells = computeHeatmap(shots);
+      out.push('<g filter="url(#' + mid + '-hb)">');
+      cells.forEach(function (c) {
+        out.push('<rect x="' + c.x + '" y="' + c.y + '" width="' + c.w + '" height="' + c.h + '" fill="' + c.color + '" fill-opacity="' + c.op + '"></rect>');
+      });
+      out.push('</g>');
+    }
+    out.push('<rect x="' + COURT.x + '" y="' + COURT.y + '" width="' + COURT.w + '" height="' + COURT.h + '" fill="none" stroke="#e8e0d5" stroke-width="1.2"></rect>');
     out.push('<line x1="' + (COURT.netX - COURT.attack) + '" y1="' + COURT.top + '" x2="' + (COURT.netX - COURT.attack) + '" y2="' + COURT.bottom + '" stroke="#e8e0d5" stroke-width="0.8" opacity="0.8"></line>');
     out.push('<line x1="' + (COURT.netX + COURT.attack) + '" y1="' + COURT.top + '" x2="' + (COURT.netX + COURT.attack) + '" y2="' + COURT.bottom + '" stroke="#e8e0d5" stroke-width="0.8" opacity="0.8"></line>');
     out.push('<rect x="' + (COURT.netX - 0.8) + '" y="' + (COURT.top - 4) + '" width="1.6" height="' + (COURT.h + 8) + '" fill="#c8965c" opacity="0.3"></rect>');
@@ -449,25 +503,32 @@ export const VIEWER_JS = `(function () {
         out.push('<text x="' + p.x + '" y="' + (p.y + 1.4) + '" text-anchor="middle" font-size="3.6" font-weight="700" fill="#a09888" opacity="0.35">' + zone + '</text>');
       });
     });
-    out.push('<text class="tj-court-kind" x="' + (VIEWBOX.x + 2) + '" y="' + (VIEWBOX.y + 8) + '" font-size="6" font-weight="800">' + (kind === 'serve' ? 'SERVICES' : 'ATTAQUE') + '</text>');
+    out.push('<text class="tj-court-kind" x="' + (VIEWBOX.x + 2) + '" y="' + (VIEWBOX.y + 8) + '" font-size="6" font-weight="800">' + (kind === 'serve' ? 'SERVICES' : 'ATTAQUE') + (isHeat ? ' · HEATMAP' : '') + '</text>');
     out.push('<text x="' + (COURT.x + 1) + '" y="' + (COURT.top - 6) + '" font-size="5" font-weight="800" fill="#d4ccc0">' + esc(teams.left) + '</text>');
     out.push('<text x="' + (COURT.x + COURT.w - 1) + '" y="' + (COURT.top - 6) + '" text-anchor="end" font-size="5" font-weight="800" fill="#a09888">' + esc(teams.right || 'Adversaire') + '</text>');
-    shots.forEach(function (shot, index) {
-      var color = resultColor(shot.result);
-      var d = shotPath(shot);
-      var marker = mid + '-' + shot.result;
-      var isFloat = shot.kind === 'serve' && shot.serve_type === 'float';
-      var dashAttr = isFloat ? ' stroke-dasharray="3.2 2.4"' : '';
-      var typeNote = shot.kind === 'serve' ? ' (' + (isFloat ? 'Flottant' : 'Smashé') + ')' : '';
-      out.push('<g class="tj-shot" data-shot="' + index + '">');
-      out.push('<title>' + esc(resultLabel(shot.result)) + typeNote + ' — de (' + shot.start.x + ' ; ' + shot.start.y + ')' + (shot.via ? ' via (' + shot.via.x + ' ; ' + shot.via.y + ')' : '') + ' à (' + shot.end.x + ' ; ' + shot.end.y + ')</title>');
-      out.push('<path class="tj-shot-halo" d="' + d + '" fill="none" stroke="' + SELECT + '" stroke-width="4.6" stroke-linecap="round" opacity="0"></path>');
-      out.push('<path class="tj-shot-line" d="' + d + '" fill="none" stroke="' + color + '" stroke-width="1.5" stroke-linecap="round"' + dashAttr + ' marker-end="url(#' + marker + ')" data-color="' + color + '" data-marker="' + marker + '" data-marker-sel="' + mid + '-sel"></path>');
-      out.push('<circle class="tj-shot-dot" cx="' + shot.start.x + '" cy="' + shot.start.y + '" r="1.5" fill="' + color + '" fill-opacity="0.8" data-color="' + color + '"></circle>');
-      if (shot.via) out.push('<circle class="tj-shot-dot" cx="' + shot.via.x + '" cy="' + shot.via.y + '" r="1.3" fill="' + color + '" data-color="' + color + '"></circle>');
-      out.push('<circle class="tj-shot-dot" cx="' + shot.end.x + '" cy="' + shot.end.y + '" r="1.1" fill="' + color + '" data-color="' + color + '"></circle>');
-      out.push('</g>');
-    });
+    if (isHeat) {
+      shots.forEach(function (shot) {
+        out.push('<circle cx="' + shot.end.x + '" cy="' + shot.end.y + '" r="1.15" fill="#ffffff" fill-opacity="0.82" stroke="rgba(15,15,18,0.72)" stroke-width="0.35"></circle>');
+      });
+    } else {
+      shots.forEach(function (shot, index) {
+        var meta = resultMeta(shot.result, shot.kind);
+        var color = meta.color;
+        var d = shotPath(shot);
+        var marker = mid + '-' + meta.marker;
+        var isFloat = shot.kind === 'serve' && shot.serve_type === 'float';
+        var dashAttr = isFloat ? ' stroke-dasharray="3.2 2.4"' : '';
+        var typeNote = shot.kind === 'serve' ? ' (' + (isFloat ? 'Flottant' : 'Smashé') + ')' : '';
+        out.push('<g class="tj-shot" data-shot="' + index + '">');
+        out.push('<title>' + esc(resultLabel(shot.result, shot.kind)) + typeNote + ' — de (' + shot.start.x + ' ; ' + shot.start.y + ')' + (shot.via ? ' via (' + shot.via.x + ' ; ' + shot.via.y + ')' : '') + ' à (' + shot.end.x + ' ; ' + shot.end.y + ')</title>');
+        out.push('<path class="tj-shot-halo" d="' + d + '" fill="none" stroke="' + SELECT + '" stroke-width="4.6" stroke-linecap="round" opacity="0"></path>');
+        out.push('<path class="tj-shot-line" d="' + d + '" fill="none" stroke="' + color + '" stroke-width="1.5" stroke-linecap="round"' + dashAttr + ' marker-end="url(#' + marker + ')" data-color="' + color + '" data-marker="' + marker + '" data-marker-sel="' + mid + '-sel"></path>');
+        out.push('<circle class="tj-shot-dot" cx="' + shot.start.x + '" cy="' + shot.start.y + '" r="1.5" fill="' + color + '" fill-opacity="0.8" data-color="' + color + '"></circle>');
+        if (shot.via) out.push('<circle class="tj-shot-dot" cx="' + shot.via.x + '" cy="' + shot.via.y + '" r="1.3" fill="' + color + '" data-color="' + color + '"></circle>');
+        out.push('<circle class="tj-shot-dot" cx="' + shot.end.x + '" cy="' + shot.end.y + '" r="1.1" fill="' + color + '" data-color="' + color + '"></circle>');
+        out.push('</g>');
+      });
+    }
     out.push('<rect class="tj-sel-rect" x="0" y="0" width="0" height="0"></rect>');
     out.push('</svg>');
     return out.join('');
@@ -491,11 +552,13 @@ export const VIEWER_JS = `(function () {
     out.push(courtSvg(side, kind, shots, false, player.number));
     out.push('<div class="tj-card-stats">');
     if (shots.length === 0) out.push('<span class="tj-hint">Aucune flèche pour ce joueur.</span>');
-    if (shots.length > 0) out.push('<span class="tj-hint">Glissez sur le terrain pour désigner une zone de flèches.</span>');
+    else if (state.mode === 'heatmap') out.push('<span class="tj-hint">HeatMap · ' + shots.length + ' impact' + (shots.length > 1 ? 's' : '') + '</span>');
+    else out.push('<span class="tj-hint">Glissez sur le terrain pour désigner une zone de flèches.</span>');
     out.push('<span class="tj-sel-count" data-sel-count="' + esc(key) + '" hidden></span>');
     resultsFor(kind).forEach(function (id) {
       if (counts[id] > 0) {
-        out.push('<span class="tj-chip" style="border-color:' + RESULTS[id].color + ';color:' + RESULTS[id].color + '">' + esc(RESULTS[id].short) + ' ' + counts[id] + '</span>');
+        var meta = resultMeta(id, kind);
+        out.push('<span class="tj-chip" style="border-color:' + meta.color + ';color:' + meta.color + '">' + esc(meta.short) + ' ' + counts[id] + '</span>');
       }
     });
     out.push('</div></div>');
@@ -524,6 +587,11 @@ export const VIEWER_JS = `(function () {
       out.push('<button type="button" class="btn tj-tab' + (state.kind === k[0] ? ' active' : '') + '" data-kind="' + k[0] + '">' + k[1] + '</button>');
     });
     out.push('</div>');
+    out.push('<div class="tj-kindtabs">');
+    [['arrows', 'Flèches'], ['heatmap', 'HeatMap']].forEach(function (m) {
+      out.push('<button type="button" class="btn tj-tab' + (state.mode === m[0] ? ' active' : '') + '" data-mode="' + m[0] + '">' + m[1] + '</button>');
+    });
+    out.push('</div>');
     out.push('<span class="tj-toolbar-team">' + esc(current) + (opp ? ' vs ' + esc(opp) : '') + '</span>');
     out.push('<span class="tj-spacer"></span>');
     if (state.kind === 'serve') {
@@ -536,8 +604,6 @@ export const VIEWER_JS = `(function () {
       });
       out.push('</select></label>');
     }
-    // Tri des attaques par poste de départ : proposé comme dans l'application,
-    // uniquement sur l'onglet Attaque.
     if (state.kind === 'attack') {
       out.push('<label class="tj-zone-filter" title="Trier les attaques selon l’endroit d’où part la flèche">');
       out.push('<span class="tj-zone-filter-label">Poste de départ</span>');
@@ -549,11 +615,12 @@ export const VIEWER_JS = `(function () {
       out.push('</select></label>');
     }
     out.push('<div class="tj-filter-menu' + (state.filterOpen ? ' open' : '') + '">');
-    out.push('<button type="button" class="btn btn-sm' + (hiddenCount > 0 ? ' primary' : '') + '" data-action="toggle-filter">Filtres' + (hiddenCount > 0 ? ' (' + hiddenCount + ' masqué' + (hiddenCount > 1 ? 's' : '') + ')' : '') + '</button>');
+    out.push('<button type="button" class="btn btn-sm' + (hiddenCount > 0 ? ' primary' : '') + '" data-action="toggle-filter">Notations' + (hiddenCount > 0 ? ' (' + hiddenCount + ' masquée' + (hiddenCount > 1 ? 's' : '') + ')' : '') + '</button>');
     out.push('<div class="tj-filter-dropdown">');
     resultsFor(state.kind).forEach(function (id) {
       var visible = !isHidden(id);
-      out.push('<button type="button" class="tj-filter-item' + (visible ? '' : ' off') + '" data-result="' + id + '"><span class="tj-filter-check">' + (visible ? '✓' : '—') + '</span><span class="tj-filter-dot" style="background:' + RESULTS[id].color + '"></span><span>' + esc(RESULTS[id].label) + '</span></button>');
+      var meta = resultMeta(id, state.kind);
+      out.push('<button type="button" class="tj-filter-item' + (visible ? '' : ' off') + '" data-result="' + esc(id) + '"><span class="tj-filter-check">' + (visible ? '✓' : '—') + '</span><span class="tj-filter-dot" style="background:' + meta.color + '"></span><span>' + esc(meta.label) + '</span></button>');
     });
     out.push('<div class="tj-filter-actions"><button type="button" class="btn btn-sm" data-action="show-all">Tout afficher</button><button type="button" class="btn btn-sm" data-action="hide-all">Tout masquer</button></div>');
     out.push('</div></div>');
@@ -563,12 +630,16 @@ export const VIEWER_JS = `(function () {
 
   function renderRecap() {
     var kindLabel = state.kind === 'serve' ? 'Services' : 'Attaque';
+    var allZone = zoneShots(state.side, state.kind);
     var shots = shownShots(state.side, state.kind);
-    var counts = countBy(shots);
+    var counts = countBy(allZone);
     var out = ['<div class="tj-recap">'];
     out.push('<span class="tj-recap-label">' + kindLabel + ' — ' + esc(teamName(state.side)) + ' · ' + shots.length + ' flèche' + (shots.length > 1 ? 's' : '') + '</span>');
+    out.push('<button type="button" class="tj-notation-pill' + (state.hidden.length === 0 ? ' active' : '') + '" data-action="show-all">Toutes (' + allZone.length + ')</button>');
     resultsFor(state.kind).forEach(function (id) {
-      if (counts[id] > 0) out.push('<span class="tj-chip" style="border-color:' + RESULTS[id].color + ';color:' + RESULTS[id].color + '">' + esc(RESULTS[id].label) + ' ' + counts[id] + '</span>');
+      var meta = resultMeta(id, state.kind);
+      var active = !isHidden(id);
+      out.push('<button type="button" class="tj-notation-pill ' + (active ? 'active' : 'muted') + '" style="' + (active ? 'border-color:' + meta.color + ';color:' + meta.color : '') + '" data-pill="' + esc(id) + '"><span class="tj-filter-dot" style="background:' + meta.color + '"></span><strong>' + esc(meta.short) + '</strong> ' + (counts[id] || 0) + '</button>');
     });
     out.push('</div>');
     return out.join('');
@@ -576,15 +647,13 @@ export const VIEWER_JS = `(function () {
 
   // ---- Rendu global ------------------------------------------------------
   function render() {
-    // Nouvel affichage : les zones désignées sont abandonnées (les flèches
-    // affichées changent, donc les index aussi).
     selection = {};
     var list = roster(state.side);
     var out = [];
     out.push('<header class="tj-top"><div class="tj-title"><strong>' + esc(D.name) + '</strong><span class="tj-badge">Consultation</span></div><div class="tj-teams">' + esc(teamName('home')) + (hasAway ? ' · ' + esc(teamName('away')) : '') + '</div></header>');
     out.push(renderTabs());
     out.push(renderToolbar());
-    out.push('<p class="tj-hint" style="margin:10px 0">Lecture seule : glissez sur un terrain pour désigner une zone — les flèches concernées passent en violet et leur nombre s’affiche. À l’attaque, « Poste de départ » trie les flèches selon la zone d’où part la frappe (4, 3, 2 ou arrière). Cliquez sur « Agrandir » pour voir un terrain en grand.</p>');
+    out.push('<p class="tj-hint" style="margin:10px 0">Lecture seule : basculez entre Flèches et HeatMap et filtrez par notations DataVolley (#, +, !, 0, -, /, =).</p>');
     out.push(renderRecap());
     if (list.length === 0) {
       out.push('<div class="tj-hint">Aucun joueur dans l’effectif de cette équipe.</div>');
@@ -598,11 +667,10 @@ export const VIEWER_JS = `(function () {
   }
 
   // ---- Désignation d'une zone (violet) -----------------------------------
-  var selection = {};   // clé de terrain → zone désignée (null si aucune)
-  var courtShots = {};  // clé de terrain → flèches affichées
-  var drag = null;      // glissement en cours : { key, from, svg }
+  var selection = {};
+  var courtShots = {};
+  var drag = null;
 
-  /** Applique la zone désignée d'un terrain à tous ses exemplaires affichés. */
   function applySelection(key) {
     var rect = selection[key] || null;
     var indexes = selectedIndexes(courtShots[key] || [], rect);
@@ -648,7 +716,6 @@ export const VIEWER_JS = `(function () {
     });
   }
 
-  /** Efface toutes les zones désignées (Échap, ou simple clic sur un terrain). */
   function clearSelections() {
     Object.keys(courtShots).forEach(function (key) {
       if (selection[key]) {
@@ -658,7 +725,6 @@ export const VIEWER_JS = `(function () {
     });
   }
 
-  /** Position d'un événement dans le repère du terrain (1 unité = 10 cm). */
   function pointFromEvent(svg, event) {
     var box = svg.getBoundingClientRect();
     if (!box.width || !box.height) return null;
@@ -669,7 +735,7 @@ export const VIEWER_JS = `(function () {
   }
 
   document.addEventListener('pointerdown', function (e) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || state.mode === 'heatmap') return;
     var svg = e.target && e.target.closest ? e.target.closest('[data-court]') : null;
     if (!svg) return;
     var point = pointFromEvent(svg, e);
@@ -701,7 +767,6 @@ export const VIEWER_JS = `(function () {
       return;
     }
     var rect = normalizeRect(from, point);
-    // Un simple clic (sans glissement) efface la zone au lieu d'en créer une.
     selection[key] = (rect.w < 1 && rect.h < 1) ? null : rect;
     applySelection(key);
   });
@@ -726,11 +791,11 @@ export const VIEWER_JS = `(function () {
     out.push('<div class="tj-zoom">');
     out.push('<div class="tj-card-head"><span class="tj-number" style="border-color:' + rc + '">' + player.number + '</span><span class="tj-name">' + esc(name) + '</span><span class="tj-card-actions"><button type="button" class="btn btn-sm" data-action="close-zoom">Fermer</button></span></div>');
     out.push(courtSvg(side, kind, shots, true, number));
-    out.push('<p class="tj-hint">Consultation : glissez sur le terrain pour désigner une zone — les flèches concernées passent en violet et sont comptées.</p>');
+    out.push('<p class="tj-hint">Consultation : basculez entre Flèches et HeatMap ou filtrez par notations DataVolley.</p>');
     out.push('</div>');
     zoomEl.innerHTML = out.join('');
     zoomEl.hidden = false;
-    applySelection(courtKey(side, kind, number));
+    if (state.mode !== 'heatmap') applySelection(courtKey(side, kind, number));
   }
 
   // ---- Interactions ------------------------------------------------------
@@ -745,6 +810,23 @@ export const VIEWER_JS = `(function () {
     if (sideBtn) { state.side = sideBtn.getAttribute('data-side'); state.hidden = []; render(); return; }
     var kindBtn = e.target.closest('[data-kind]');
     if (kindBtn) { state.kind = kindBtn.getAttribute('data-kind'); state.hidden = []; state.filterOpen = false; render(); return; }
+    var modeBtn = e.target.closest('[data-mode]');
+    if (modeBtn) { state.mode = modeBtn.getAttribute('data-mode'); render(); return; }
+    var pillBtn = e.target.closest('[data-pill]');
+    if (pillBtn) {
+      var pid = pillBtn.getAttribute('data-pill');
+      var allIds = resultsFor(state.kind);
+      if (state.hidden.length === 0) {
+        state.hidden = allIds.filter(function (x) { return x !== pid; });
+      } else if (isHidden(pid)) {
+        state.hidden = state.hidden.filter(function (x) { return x !== pid; });
+      } else {
+        var nxt = state.hidden.concat([pid]);
+        state.hidden = nxt.length >= allIds.length ? [] : nxt;
+      }
+      render();
+      return;
+    }
     var resBtn = e.target.closest('[data-result]');
     if (resBtn) {
       var id = resBtn.getAttribute('data-result');
@@ -761,7 +843,6 @@ export const VIEWER_JS = `(function () {
     }
   });
 
-  // Le tri par poste de départ ou par type de service passe par un <select>.
   app.addEventListener('change', function (e) {
     var zoneSel = e.target && e.target.closest ? e.target.closest('[data-zone]') : null;
     if (zoneSel) {
@@ -801,17 +882,11 @@ export const README_TEXT = [
   '',
   'Ouvrez trajectoires.html dans un navigateur (double-clic sur le fichier).',
   'La page est en lecture seule : on peut changer d’équipe, basculer',
-  'Services / Attaque, trier les attaques par poste de départ, filtrer les',
-  'issues et agrandir un terrain, mais aucune flèche ne peut être ajoutée ni',
-  'modifiée.',
+  'Services / Attaque, choisir entre les modes Flèches et HeatMap, filtrer',
+  'par notations DataVolley (#, +, !, 0, -, /, =) et agrandir un terrain.',
   '',
-  'Pour repérer les flèches d’une zone : glissez la souris sur un terrain.',
-  'Les flèches traversées passent en violet, les autres s’effacent, et leur',
-  'nombre s’affiche sous le terrain. Un simple clic (ou la touche Échap)',
-  'efface la désignation.',
-  '',
-  'À l’onglet Attaque, « Poste de départ » ne garde que les attaques parties',
-  'de la zone choisie (4, 3, 2 ou arrière) : les services restent affichés.',
+  'Pour repérer les flèches d’une zone (mode Flèches) : glissez la souris sur',
+  'un terrain. Les flèches traversées passent en violet et sont comptées.',
   '',
   'Fichiers :',
   '  trajectoires.html  la page à ouvrir',
@@ -822,7 +897,6 @@ export const README_TEXT = [
   'Aucune connexion internet n’est nécessaire.',
 ].join('\n');
 
-/** Contenu des fichiers du dossier ZIP, prêt à écrire. */
 export function trajectoryZipFiles(match, shots = []) {
   return {
     'trajectoires.html': VIEWER_HTML,
@@ -833,15 +907,10 @@ export function trajectoryZipFiles(match, shots = []) {
   };
 }
 
-/** Nom du fichier ZIP proposé au téléchargement. */
 export function trajectoryZipName(match) {
   return `trajectoires-${slugify(match?.name) || 'match'}.zip`;
 }
 
-/**
- * Construit le ZIP (jszip est chargé à la demande : le module reste léger et
- * testable sans la dépendance).
- */
 export async function buildTrajectoryZipBlob(match, shots = []) {
   const JSZip = (await import('jszip')).default;
   const zip = new JSZip();
@@ -850,7 +919,6 @@ export async function buildTrajectoryZipBlob(match, shots = []) {
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 }
 
-/** Télécharge le dossier ZIP (lecture seule) de la fiche. */
 export async function downloadTrajectoryZip(match, shots = []) {
   if (typeof document === 'undefined') return false;
   const blob = await buildTrajectoryZipBlob(match, shots);
