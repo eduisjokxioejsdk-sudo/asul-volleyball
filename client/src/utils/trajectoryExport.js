@@ -7,7 +7,7 @@
 // d'une zone au glissement de la souris.
 // ============================================================================
 
-import { normalizeResultForKind, rosterOf } from './trajectory.js';
+import { normalizeAttackType, normalizeResultForKind, rosterOf } from './trajectory.js';
 
 /** Nom de fichier sûr pour un nom de match (« A vs B » → « a-vs-b »). */
 export function slugify(name) {
@@ -38,6 +38,7 @@ function normalizeShot(shot) {
     end: { x: Number(end?.x) || 0, y: Number(end?.y) || 0 },
     result: normalizeResultForKind(shot?.result, kind),
     serve_type: kind === 'serve' ? (shot?.serve_type === 'float' ? 'float' : 'smashed') : null,
+    attack_type: kind === 'attack' ? normalizeAttackType(shot?.attack_type, shot?.result) : null,
   };
 }
 
@@ -281,14 +282,21 @@ export const VIEWER_JS = `(function () {
     var c = arcControl(from, to);
     return 'M ' + r1(from.x) + ' ' + r1(from.y) + ' Q ' + r1(c.x) + ' ' + r1(c.y) + ' ' + r1(to.x) + ' ' + r1(to.y);
   }
+  function isFeint(shot) {
+    if (!shot || shot.kind !== 'attack') return false;
+    return shot.attack_type === 'feinte' || shot.result === 'feinte_point' || shot.result === 'feinte_continuite';
+  }
   function shotPath(shot) {
     var vs = toVert(shot.start), ve = toVert(shot.end);
     if (shot.via && isFinite(shot.via.x) && isFinite(shot.via.y)) {
       var vv = toVert(shot.via);
       return 'M ' + r1(vs.x) + ' ' + r1(vs.y) + ' L ' + r1(vv.x) + ' ' + r1(vv.y) + ' L ' + r1(ve.x) + ' ' + r1(ve.y);
     }
-    var meta = resultMeta(shot.result, shot.kind);
-    return meta && meta.arc ? arcPath(vs, ve) : straightPath(vs, ve);
+    if (isFeint(shot)) {
+      var vc = toVert(arcControl(shot.start, shot.end));
+      return 'M ' + r1(vs.x) + ' ' + r1(vs.y) + ' Q ' + r1(vc.x) + ' ' + r1(vc.y) + ' ' + r1(ve.x) + ' ' + r1(ve.y);
+    }
+    return straightPath(vs, ve);
   }
 
   // ---- HeatMap thermique -------------------------------------------------
@@ -352,8 +360,7 @@ export const VIEWER_JS = `(function () {
   }
   function shotPoints(shot) {
     if (shot.via && isFinite(shot.via.x) && isFinite(shot.via.y)) return [shot.start, shot.via, shot.end];
-    var meta = resultMeta(shot.result, shot.kind);
-    if (!(meta && meta.arc)) return [shot.start, shot.end];
+    if (!isFeint(shot)) return [shot.start, shot.end];
     var c = arcControl(shot.start, shot.end);
     var pts = [];
     for (var i = 0; i <= 8; i += 1) {
@@ -427,9 +434,17 @@ export const VIEWER_JS = `(function () {
     });
   }
 
+  var ATTACK_TYPES = [{ id: 'normal', label: 'Frappée' }, { id: 'feinte', label: 'Feinte' }];
+  function filterByAttackType(shots, attackType) {
+    if (!attackType || attackType === 'all') return shots;
+    return shots.filter(function (s) {
+      return s.kind !== 'attack' || (isFeint(s) ? 'feinte' : 'normal') === attackType;
+    });
+  }
+
   // ---- État --------------------------------------------------------------
   var hasAway = !!D.away;
-  var state = { side: 'home', kind: 'serve', mode: 'arrows', hidden: [], zone: 'all', serveType: 'all', filterOpen: false };
+  var state = { side: 'home', kind: 'serve', mode: 'arrows', hidden: [], zone: 'all', serveType: 'all', attackType: 'all', filterOpen: false };
 
   function teamOf(side) { return side === 'away' ? D.away : D.home; }
   function teamName(side) {
@@ -449,7 +464,7 @@ export const VIEWER_JS = `(function () {
   }
   function zoneShots(side, kind) {
     var byZone = filterByZone(sideShots(side, kind), state.zone === 'all' ? [] : [state.zone], side);
-    return filterByServeType(byZone, state.serveType);
+    return filterByAttackType(filterByServeType(byZone, state.serveType), state.attackType);
   }
   function shownShots(side, kind) {
     return zoneShots(side, kind).filter(function (s) { return !isHidden(normRes(s.result, s.kind)); });
@@ -528,7 +543,9 @@ export const VIEWER_JS = `(function () {
         var marker = mid + '-' + meta.marker;
         var isFloat = shot.kind === 'serve' && shot.serve_type === 'float';
         var dashAttr = isFloat ? ' stroke-dasharray="3.2 2.4"' : '';
-        var typeNote = shot.kind === 'serve' ? ' (' + (isFloat ? 'Flottant' : 'Smashé') + ')' : '';
+        var typeNote = shot.kind === 'serve'
+          ? ' (' + (isFloat ? 'Flottant' : 'Smashé') + ')'
+          : (isFeint(shot) ? ' (Feinte)' : '');
         out.push('<g class="tj-shot" data-shot="' + index + '">');
         out.push('<title>' + esc(resultLabel(shot.result, shot.kind)) + typeNote + '</title>');
         out.push('<path class="tj-shot-halo" d="' + d + '" fill="none" stroke="' + SELECT + '" stroke-width="4.6" stroke-linecap="round" opacity="0"></path>');
@@ -615,6 +632,14 @@ export const VIEWER_JS = `(function () {
       out.push('</select></label>');
     }
     if (state.kind === 'attack') {
+      out.push('<label class="tj-zone-filter" title="Filtrer les attaques selon le type (frappée ou feinte)">');
+      out.push('<span class="tj-zone-filter-label">Type d’attaque</span>');
+      out.push('<select data-attack-type="1">');
+      out.push('<option value="all"' + (state.attackType === 'all' ? ' selected' : '') + '>Toutes</option>');
+      ATTACK_TYPES.forEach(function (at) {
+        out.push('<option value="' + at.id + '"' + (state.attackType === at.id ? ' selected' : '') + '>' + esc(at.label) + '</option>');
+      });
+      out.push('</select></label>');
       out.push('<label class="tj-zone-filter" title="Trier les attaques selon l’endroit d’où part la flèche">');
       out.push('<span class="tj-zone-filter-label">Poste de départ</span>');
       out.push('<select data-zone="1">');
@@ -868,6 +893,12 @@ export const VIEWER_JS = `(function () {
     var stSel = e.target && e.target.closest ? e.target.closest('[data-serve-type]') : null;
     if (stSel) {
       state.serveType = stSel.value;
+      render();
+      return;
+    }
+    var atSel = e.target && e.target.closest ? e.target.closest('[data-attack-type]') : null;
+    if (atSel) {
+      state.attackType = atSel.value;
       render();
     }
   });

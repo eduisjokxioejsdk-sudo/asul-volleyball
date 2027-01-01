@@ -7,8 +7,8 @@
 // repère du terrain complet (utils/courtGeometry : 1 unité = 10 cm).
 //
 // Notations DataVolley :
-//   • Attaque :
-//       # (vert)   — attaque gagnante ou bloc-out (3e point dehors)
+//   • Attaque (Frappée = flèche droite · Feinte = flèche en arc de cercle) :
+//       # (vert)   — attaque gagnante ou bloc-out (3e point dehors ou terrain adverse)
 //       + (bleu)   — attaque positive (rejouée difficilement / continuité +)
 //       0 (orange) — attaque neutre / défendue (continuité)
 //       / (rouge)  — contre gagnant adverse (après touche au bloc dans le terrain)
@@ -90,8 +90,11 @@ export const POPUP_RESULTS = ['#', '+', '0', '='];
 /** Choix proposés dans la popup quand un SERVICE tombe dans le terrain adverse. */
 export const SERVE_RESULTS = ['#', '+', '!', '0', '-', '='];
 
-/** Choix proposés quand une ATTAQUE touche le bloc et que le 3e point retombe DANS le terrain. */
+/** Choix proposés quand une ATTAQUE touche le bloc et que le 3e point retombe DANS le camp de l'attaquant. */
 export const BLOCK_REBOUND_RESULTS = ['+', '0', '/'];
+
+/** Choix proposés quand une ATTAQUE touche le bloc et que le 3e point retombe DANS le terrain adverse. */
+export const BLOCK_REBOUND_OPPONENT_RESULTS = ['#', '+', '0', '/'];
 
 /** Conversion des anciennes issues enregistrées en base vers les notations DataVolley. */
 const LEGACY_RESULT_MAP = {
@@ -127,8 +130,11 @@ export function normalizeResultForKind(result, kind = 'attack') {
 }
 
 /** Choix proposés dans la popup directe selon le type de frappe. */
-export function popupResultsFor(kind, afterBlock = false) {
-  if (afterBlock) return kind === 'serve' ? SERVE_RESULTS : BLOCK_REBOUND_RESULTS;
+export function popupResultsFor(kind, afterBlock = false, inOpponentCourt = false) {
+  if (afterBlock) {
+    if (kind === 'serve') return SERVE_RESULTS;
+    return inOpponentCourt ? BLOCK_REBOUND_OPPONENT_RESULTS : BLOCK_REBOUND_RESULTS;
+  }
   if (kind === 'serve') return SERVE_RESULTS;
   if (kind === 'all') return TRAJECTORY_RESULTS.map((r) => r.id);
   return POPUP_RESULTS;
@@ -154,6 +160,30 @@ export function normalizeServeType(value) {
 
 export function serveTypeLabel(value) {
   return normalizeServeType(value) === 'float' ? 'Flottant' : 'Smashé';
+}
+
+/** Types d'attaque : frappée (flèche droite) ou feinte (flèche en arc de cercle). */
+export const ATTACK_TYPES = [
+  { id: 'normal', label: 'Frappée' },
+  { id: 'feinte', label: 'Feinte' },
+];
+
+export const DEFAULT_ATTACK_TYPE = 'normal';
+
+export function normalizeAttackType(value, legacyResult = null) {
+  if (value === 'feinte' || value === 'tip') return 'feinte';
+  if (legacyResult === 'feinte_point' || legacyResult === 'feinte_continuite') return 'feinte';
+  return DEFAULT_ATTACK_TYPE;
+}
+
+export function attackTypeLabel(value) {
+  return normalizeAttackType(value) === 'feinte' ? 'Feinte' : 'Frappée';
+}
+
+export function isFeintShot(shot) {
+  if (!shot) return false;
+  if (shot.kind && shot.kind !== 'attack') return false;
+  return normalizeAttackType(shot.attack_type, shot.result) === 'feinte';
 }
 
 const RESULT_BY_ID = new Map(TRAJECTORY_RESULTS.map((r) => [r.id, r]));
@@ -222,7 +252,9 @@ export function resultMarkerKey(id, kind = 'attack') {
   return resultMeta(id, kind).markerKey || 'eq';
 }
 
-export function resultIsArc(id) {
+export function resultIsArc(id, attackType = null) {
+  if (attackType === 'feinte' || attackType === 'tip') return true;
+  if (id === 'feinte_point' || id === 'feinte_continuite') return true;
   return !!resultMeta(id).arc;
 }
 
@@ -469,14 +501,21 @@ export function landingOutcome(start, end, kind = 'attack') {
 /**
  * Décision au 3e clic après une touche au bloc (`start` → `via` → `end`) en ATTAQUE :
  *   • 3e point hors des lignes (OUT) → `{ type: 'auto', result: '#' }` (bloc-out gagnant, vert)
- *   • 3e point dans le terrain → `{ type: 'popup', choices: ['+', '0', '/'] }`
+ *   • 3e point dans le terrain adverse → `{ type: 'popup', choices: ['#', '+', '0', '/'], inOpponentCourt: true }`
+ *   • 3e point dans le camp de l'attaquant → `{ type: 'popup', choices: ['+', '0', '/'], inOpponentCourt: false }`
  */
-export function blockReboundOutcome(end) {
+export function blockReboundOutcome(end, start = null) {
   if (!end) return null;
   if (!insideCourt(end)) {
     return { type: 'auto', result: WIN_RESULT, reason: 'block_out' };
   }
-  return { type: 'popup', choices: BLOCK_REBOUND_RESULTS };
+  const fromLeft = attackOriginSide(start) === 'left';
+  const inOpponentCourt = fromLeft ? end.x > NET_X : end.x < NET_X;
+  return {
+    type: 'popup',
+    choices: inOpponentCourt ? BLOCK_REBOUND_OPPONENT_RESULTS : BLOCK_REBOUND_RESULTS,
+    inOpponentCourt,
+  };
 }
 
 /**
@@ -568,8 +607,8 @@ export function arcPath(from, to, bulge = ARC_BULGE) {
   };
 }
 
-/** Tracé d'une flèche : ligne brisée en 3 points si elle passe par le bloc (`via`), droite sinon. */
-export function shotPath(from, to, resultId, via = null) {
+/** Tracé d'une flèche : ligne brisée en 3 points si elle passe par le bloc (`via`), arc si feinte, droite sinon. */
+export function shotPath(from, to, resultId, via = null, isFeint = false) {
   if (via && Number.isFinite(via.x) && Number.isFinite(via.y)) {
     const vx = r1(via.x);
     const vy = r1(via.y);
@@ -580,7 +619,44 @@ export function shotPath(from, to, resultId, via = null) {
       via: { x: vx, y: vy },
     };
   }
-  return resultIsArc(resultId) ? arcPath(from, to) : straightPath(from, to);
+  return (isFeint || resultIsArc(resultId)) ? arcPath(from, to) : straightPath(from, to);
+}
+
+/**
+ * Projette un tracé canonique (`shotPath`) dans le repère vertical.
+ * Le point de contrôle de l'arc (feinte) est calculé dans le repère canonique
+ * avant projection, ce qui garantit une correspondance exacte avec `shotHitsRect`
+ * et une courbure régulière en orientation normale ou retournée.
+ */
+export function verticalShotPath(from, to, resultId, via = null, flipped = false, isFeint = false) {
+  const vFrom = toVerticalView(from, flipped);
+  const vTo = toVerticalView(to, flipped);
+  if (!vFrom || !vTo) return { d: '', control: null, arc: false };
+  const canonical = shotPath(from, to, resultId, via, isFeint);
+  if (canonical.via) {
+    const vVia = toVerticalView(canonical.via, flipped);
+    if (!vVia) return { d: '', control: null, arc: false };
+    return {
+      d: `M ${r1(vFrom.x)} ${r1(vFrom.y)} L ${r1(vVia.x)} ${r1(vVia.y)} L ${r1(vTo.x)} ${r1(vTo.y)}`,
+      control: null,
+      arc: false,
+      via: vVia,
+    };
+  }
+  if (canonical.arc && canonical.control) {
+    const vCtrl = toVerticalView(canonical.control, flipped);
+    if (!vCtrl) return { d: '', control: null, arc: false };
+    return {
+      d: `M ${r1(vFrom.x)} ${r1(vFrom.y)} Q ${r1(vCtrl.x)} ${r1(vCtrl.y)} ${r1(vTo.x)} ${r1(vTo.y)}`,
+      control: vCtrl,
+      arc: true,
+    };
+  }
+  return {
+    d: `M ${r1(vFrom.x)} ${r1(vFrom.y)} L ${r1(vTo.x)} ${r1(vTo.y)}`,
+    control: null,
+    arc: false,
+  };
 }
 
 /** Violet « flashy » des flèches désignées par une zone, en consultation. */
@@ -634,7 +710,7 @@ function quadraticPoints(from, control, to, steps = 8) {
 
 export function shotHitsRect(shot, rect) {
   if (!shot || !shot.start || !shot.end || !rect) return false;
-  const path = shotPath(shot.start, shot.end, shot.result, shot.via);
+  const path = shotPath(shot.start, shot.end, shot.result, shot.via, isFeintShot(shot));
   const points = path.arc && path.control
     ? quadraticPoints(shot.start, path.control, shot.end)
     : path.via
@@ -726,6 +802,18 @@ export function updateSelectedShotsServeType(allShots, targets, serveType) {
   );
 }
 
+export function updateSelectedShotsAttackType(allShots, targets, attackType) {
+  const list = allShots || [];
+  const targetSet = new Set(targets || []);
+  if (targetSet.size === 0) return list;
+  const normalized = normalizeAttackType(attackType);
+  return list.map((shot) =>
+    targetSet.has(shot) && shot.kind === 'attack' && !shot.via
+      ? { ...shot, attack_type: normalized }
+      : shot
+  );
+}
+
 export const ATTACK_START_ZONES = [
   { id: '4', label: '4 — avant gauche' },
   { id: '3', label: '3 — avant centre' },
@@ -756,6 +844,14 @@ export function filterShotsByServeType(shots, serveType = 'all') {
   const list = shots || [];
   if (!serveType || serveType === 'all') return list;
   return list.filter((shot) => shot.kind !== 'serve' || normalizeServeType(shot.serve_type) === serveType);
+}
+
+export function filterShotsByAttackType(shots, attackType = 'all') {
+  const list = shots || [];
+  if (!attackType || attackType === 'all') return list;
+  return list.filter(
+    (shot) => shot.kind !== 'attack' || normalizeAttackType(shot.attack_type, shot.result) === attackType
+  );
 }
 
 /** Compteurs à zéro, une entrée par notation DataVolley. */
@@ -892,6 +988,7 @@ export function shotFromRow(row) {
     end: { x: Number(row?.end_x) || 0, y: Number(row?.end_y) || 0 },
     result: normalizeResultForKind(row?.result, kind),
     serve_type: kind === 'serve' ? normalizeServeType(row?.serve_type) : null,
+    attack_type: kind === 'attack' ? normalizeAttackType(row?.attack_type, row?.result) : null,
     set_number: row?.set_number ?? null,
     timecode: row?.timecode != null && Number.isFinite(Number(row.timecode)) ? Number(row.timecode) : null,
   };
@@ -909,6 +1006,7 @@ export function shotToRow(shot) {
     end: { x: r1(shot.end.x), y: r1(shot.end.y) },
     result: normalizeResultForKind(shot.result, kind),
     serve_type: kind === 'serve' ? normalizeServeType(shot.serve_type) : null,
+    attack_type: kind === 'attack' ? normalizeAttackType(shot.attack_type, shot.result) : null,
     set_number: shot.set_number ?? null,
     timecode: shot.timecode != null && Number.isFinite(Number(shot.timecode)) ? Number(shot.timecode) : null,
   };

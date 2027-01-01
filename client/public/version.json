@@ -1,8 +1,18 @@
 {
-  "version": "3.28.0",
-  "releasedAt": "2026-12-28",
+  "version": "3.28.1",
+  "releasedAt": "2027-01-01",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.28.1",
+      "date": "2027-01-01",
+      "title": "Trajectoires : feintes en arc de cercle et attaque # après touche au bloc",
+      "items": [
+        "Attaques — feintes : retour de la possibilité de marquer des feintes avec les mêmes notations DataVolley (#, +, 0, =) et un tracé en arc de cercle (barre d'outils et popup avec raccourci clavier F)",
+        "Touche au bloc dans le terrain adverse : ajout de la notation # (attaque gagnante) dans les choix proposés lorsque le 3e point après le bloc retombe dans le camp adverse (#, +, 0, /)",
+        "Consultation, rapport cumulé et export ZIP : filtre « Type d'attaque » (Frappée / Feinte) et modification groupée Frappée ↔ Feinte sur les flèches sélectionnées"
+      ]
+    },
     {
       "version": "3.27.16",
       "date": "2026-12-27",

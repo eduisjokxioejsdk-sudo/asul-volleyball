@@ -16,6 +16,7 @@ import TrajectoryCourt from '../components/TrajectoryCourt';
 import TrajectoryFilter from '../components/TrajectoryFilter';
 import TrajectoryZoneFilter from '../components/TrajectoryZoneFilter';
 import TrajectoryServeTypeFilter from '../components/TrajectoryServeTypeFilter';
+import TrajectoryAttackTypeFilter from '../components/TrajectoryAttackTypeFilter';
 import ShortcutSettings from '../components/ShortcutSettings';
 import SmartVideoPlayer from '../components/SmartVideoPlayer';
 import useKindShortcut from '../hooks/useKindShortcut';
@@ -23,10 +24,13 @@ import { trajectoryAPI } from '../services/api';
 import {
   DISPLAY_MODES,
   TRAJECTORY_KINDS,
+  attackTypeLabel,
   countByResult,
   filterShots,
+  filterShotsByAttackType,
   filterShotsByServeType,
   filterShotsByZone,
+  isFeintShot,
   normalizeResultForKind,
   regroupShotsToStart,
   removeSelectedShots,
@@ -37,6 +41,7 @@ import {
   serveTypeLabel,
   shotFromRow,
   shotToRow,
+  updateSelectedShotsAttackType,
   updateSelectedShotsServeType,
 } from '../utils/trajectory';
 import { formatKeyLabel } from '../utils/shortcuts';
@@ -81,6 +86,7 @@ export default function TrajectoryView({ user }) {
   const [hidden, setHidden] = useState([]); // notations masquées par le filtre
   const [zone, setZone] = useState('all'); // poste de départ des attaques affichées
   const [serveType, setServeType] = useState('all'); // type de service affiché ('all', 'smashed', 'float')
+  const [attackType, setAttackType] = useState('all'); // type d'attaque affiché ('all', 'normal', 'feinte')
   const [flash, setFlash] = useState(null);
   const [saving, setSaving] = useState(false);
   const [hasSavedEdit, setHasSavedEdit] = useState(false);
@@ -203,11 +209,14 @@ export default function TrajectoryView({ user }) {
   );
   const zoneShots = useMemo(
     () =>
-      filterShotsByServeType(
-        filterShotsByZone(sideShots, zone === 'all' ? [] : [zone], side),
-        serveType
+      filterShotsByAttackType(
+        filterShotsByServeType(
+          filterShotsByZone(sideShots, zone === 'all' ? [] : [zone], side),
+          serveType
+        ),
+        attackType
       ),
-    [sideShots, zone, side, serveType]
+    [sideShots, zone, side, serveType, attackType]
   );
   const shownShots = useMemo(() => filterShots(zoneShots, hidden), [zoneShots, hidden]);
   const visibleRoster = useMemo(() => {
@@ -282,6 +291,20 @@ export default function TrajectoryView({ user }) {
       notify(
         true,
         `${n} service${n > 1 ? 's' : ''} passé${n > 1 ? 's' : ''} en ${serveTypeLabel(nextServeType).toLowerCase()} — n°${player.number}.`
+      );
+    },
+    [notify]
+  );
+
+  const handleChangeAttackType = useCallback(
+    (player, targetShots, nextAttackType) => {
+      if (!targetShots?.length) return;
+      dirtyRef.current = true;
+      setShots((prev) => updateSelectedShotsAttackType(prev, targetShots, nextAttackType));
+      const n = targetShots.length;
+      notify(
+        true,
+        `${n} attaque${n > 1 ? 's' : ''} passée${n > 1 ? 's' : ''} en ${attackTypeLabel(nextAttackType).toLowerCase()} — n°${player.number}.`
       );
     },
     [notify]
@@ -456,7 +479,10 @@ export default function TrajectoryView({ user }) {
               <div className="tj-toolbar-spacer" />
               {kind === 'serve' && <TrajectoryServeTypeFilter value={serveType} onChange={setServeType} />}
               {kind === 'attack' && (
-                <TrajectoryZoneFilter value={zone} onChange={setZone} />
+                <>
+                  <TrajectoryAttackTypeFilter value={attackType} onChange={setAttackType} />
+                  <TrajectoryZoneFilter value={zone} onChange={setZone} />
+                </>
               )}
               <TrajectoryFilter
                 results={filterResults}
@@ -604,6 +630,9 @@ export default function TrajectoryView({ user }) {
                     onChangeServeType={(targetShots, nextServeType) =>
                       handleChangeServeType(player, targetShots, nextServeType)
                     }
+                    onChangeAttackType={(targetShots, nextAttackType) =>
+                      handleChangeAttackType(player, targetShots, nextAttackType)
+                    }
                     onWatchVideos={
                       match?.video_id && (match?.video_filename || match?.video_youtube_url)
                         ? handleWatchVideos
@@ -711,7 +740,7 @@ export default function TrajectoryView({ user }) {
                       color: resultColor(activeClipShot.result, activeClipShot.kind),
                     }}
                   >
-                    {activeClipShot.kind === 'serve' ? 'Service' : 'Attaque'} · {resultLabel(activeClipShot.result, activeClipShot.kind)}
+                    {activeClipShot.kind === 'serve' ? 'Service' : isFeintShot(activeClipShot) ? 'Attaque (Feinte)' : 'Attaque'} · {resultLabel(activeClipShot.result, activeClipShot.kind)}
                   </span>
                   {activeClipShot.set_number != null && (
                     <span className="pk-mono" style={{ fontSize: 12, color: '#a1a1aa' }}>

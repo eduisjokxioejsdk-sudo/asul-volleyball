@@ -14,12 +14,14 @@ import TrajectoryCourt from '../components/TrajectoryCourt';
 import TrajectoryFilter from '../components/TrajectoryFilter';
 import TrajectoryZoneFilter from '../components/TrajectoryZoneFilter';
 import TrajectoryServeTypeFilter from '../components/TrajectoryServeTypeFilter';
+import TrajectoryAttackTypeFilter from '../components/TrajectoryAttackTypeFilter';
 import { teamsAPI, trajectoryAPI } from '../services/api';
 import {
   DISPLAY_MODES,
   TRAJECTORY_KINDS,
   countByResult,
   filterShots,
+  filterShotsByAttackType,
   filterShotsByServeType,
   filterShotsByZone,
   formatEffPct,
@@ -51,6 +53,7 @@ export default function TrajectoryTeamReport() {
   const [hidden, setHidden] = useState([]);
   const [zone, setZone] = useState('all');
   const [serveType, setServeType] = useState('all');
+  const [attackType, setAttackType] = useState('all');
   const [excludedMatchIds, setExcludedMatchIds] = useState([]);
   const [flash, setFlash] = useState(null);
   const [exporting, setExporting] = useState(false);
@@ -113,11 +116,14 @@ export default function TrajectoryTeamReport() {
   const kindShots = useMemo(() => shotsOfKind(allShots, kind), [allShots, kind]);
   const zoneShots = useMemo(
     () =>
-      filterShotsByServeType(
-        filterShotsByZone(kindShots, zone === 'all' ? [] : [zone], 'home'),
-        serveType
+      filterShotsByAttackType(
+        filterShotsByServeType(
+          filterShotsByZone(kindShots, zone === 'all' ? [] : [zone], 'home'),
+          serveType
+        ),
+        attackType
       ),
-    [kindShots, zone, serveType]
+    [kindShots, zone, serveType, attackType]
   );
   const shownShots = useMemo(() => filterShots(zoneShots, hidden), [zoneShots, hidden]);
   const totalByNotation = useMemo(() => countByResult(zoneShots), [zoneShots]);
@@ -295,7 +301,10 @@ export default function TrajectoryTeamReport() {
               <div className="tj-toolbar-spacer" />
               {kind !== 'attack' && <TrajectoryServeTypeFilter value={serveType} onChange={setServeType} />}
               {kind !== 'serve' && (
-                <TrajectoryZoneFilter value={zone} onChange={setZone} />
+                <>
+                  <TrajectoryAttackTypeFilter value={attackType} onChange={setAttackType} />
+                  <TrajectoryZoneFilter value={zone} onChange={setZone} />
+                </>
               )}
               <TrajectoryFilter
                 results={filterResults}

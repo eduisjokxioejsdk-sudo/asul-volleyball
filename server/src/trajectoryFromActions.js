@@ -92,6 +92,9 @@ function actionsToTrajectoryShots(actions) {
     const kind = a.action === 'S' ? 'serve' : 'attack';
     const result = resultFromAction(a);
     const serveType = kind === 'serve' ? (a.type === 'Q' || a.type === 'H' ? 'smashed' : 'float') : null;
+    const attackType = kind === 'attack'
+      ? (String(a.type || '').toUpperCase() === 'P' || String(a.kill_type || '').toUpperCase() === 'P' ? 'feinte' : 'normal')
+      : null;
     const tc = a.timecode != null && Number.isFinite(Number(a.timecode)) ? Number(a.timecode) : null;
     shots.push({
       team_side: a.team === 'away' ? 'away' : 'home',
@@ -101,6 +104,7 @@ function actionsToTrajectoryShots(actions) {
       end: { x: Math.round(t.to.x * 10) / 10, y: Math.round(t.to.y * 10) / 10 },
       result,
       serve_type: serveType,
+      attack_type: attackType,
       set_number: a.set_number != null ? Number(a.set_number) || null : null,
       timecode: tc,
     });
@@ -220,8 +224,8 @@ async function syncTrajectorySheetForVideo(db, videoId, clubId, user, hooks = {}
     if (shots.length > 0) {
       const stmt = db.prepare(
         `INSERT INTO trajectory_shots
-          (match_id, team_side, player_number, kind, start_x, start_y, via_x, via_y, end_x, end_y, result, serve_type, set_number, timecode)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`
+          (match_id, team_side, player_number, kind, start_x, start_y, via_x, via_y, end_x, end_y, result, serve_type, attack_type, set_number, timecode)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)`
       );
       for (const shot of shots) {
         stmt.run(
@@ -235,6 +239,7 @@ async function syncTrajectorySheetForVideo(db, videoId, clubId, user, hooks = {}
           shot.end.y,
           shot.result,
           shot.serve_type,
+          shot.attack_type,
           shot.set_number,
           shot.timecode
         );

@@ -1,9 +1,13 @@
 // Vérifie le moteur des fiches de trajectoire DataVolley : notations, couleurs,
-// détection hors limites / filet (=), zone de bloc et rebond en 3 points
-// (OUT -> # vert, dans le terrain -> + / 0 / /), filtres et HeatMap.
+// feintes en arc de cercle, détection hors limites / filet (=), zone de bloc et
+// rebond en 3 points (OUT -> # vert, terrain adverse -> # / + / 0 / /, camp -> + / 0 / /),
+// filtres et HeatMap.
 // Exécution : node client/scripts/trajectory.spec.mjs
 import {
+  ARC_BULGE,
   ATTACK_RESULT_IDS,
+  ATTACK_TYPES,
+  BLOCK_REBOUND_OPPONENT_RESULTS,
   BLOCK_REBOUND_RESULTS,
   DISPLAY_MODES,
   POPUP_RESULTS,
@@ -17,14 +21,18 @@ import {
   TRAJECTORY_VERTICAL_COURT,
   TRAJECTORY_VERTICAL_VIEWBOX,
   TRAJECTORY_VIEWBOX,
+  arcPath,
+  attackTypeLabel,
   blockReboundOutcome,
   blockZoneRect,
   computeHeatmap,
   countByResult,
   emptyCounts,
   filterShots,
+  filterShotsByAttackType,
   filterShotsByServeType,
   fromVerticalView,
+  isFeintShot,
   isPointInBlockZone,
   isPointInNet,
   isPointInNetCordZone,
@@ -32,6 +40,7 @@ import {
   landingOutcome,
   landingResult,
   netCordReboundOutcome,
+  normalizeAttackType,
   normalizeRect,
   normalizeResultForKind,
   popupResultsFor,
@@ -39,6 +48,7 @@ import {
   regroupShotsToStart,
   removeSelectedShots,
   resultColor,
+  resultIsArc,
   resultLabel,
   resultMarkerKey,
   resultsForKind,
@@ -53,6 +63,8 @@ import {
   straightPath,
   svgPointFromEvent,
   toVerticalView,
+  updateSelectedShotsAttackType,
+  verticalShotPath,
 } from '../src/utils/trajectory.js';
 import { insideCourt } from '../src/utils/courtGeometry.js';
 
@@ -95,11 +107,18 @@ check(
   JSON.stringify(SERVE_RESULTS)
 );
 check(
-  'popup rebond bloc dans le terrain : +, 0, /',
+  'popup rebond bloc dans le camp attaquant : +, 0, /',
   JSON.stringify(BLOCK_REBOUND_RESULTS) === JSON.stringify(['+', '0', '/']),
   JSON.stringify(BLOCK_REBOUND_RESULTS)
 );
-check('popupResultsFor(attack, true) -> +, 0, /', popupResultsFor('attack', true).join(',') === '+,0,/');
+check(
+  'popup rebond bloc dans le terrain adverse : #, +, 0, /',
+  JSON.stringify(BLOCK_REBOUND_OPPONENT_RESULTS) === JSON.stringify(['#', '+', '0', '/']),
+  JSON.stringify(BLOCK_REBOUND_OPPONENT_RESULTS)
+);
+check('popupResultsFor(attack, true, false) -> +, 0, /', popupResultsFor('attack', true, false).join(',') === '+,0,/');
+check('popupResultsFor(attack, true, true) -> #, +, 0, /', popupResultsFor('attack', true, true).join(',') === '#,+,0,/');
+check('2 types d’attaque : normal (Frappée) et feinte (Feinte)', ATTACK_TYPES.map((t) => t.id).join(',') === 'normal,feinte');
 check('2 modes de consultation : Flèches et HeatMap', DISPLAY_MODES.map((m) => m.id).join(',') === 'arrows,heatmap');
 
 console.log('\n== Code couleur DataVolley (Attaque vs Service) ==');
@@ -164,14 +183,18 @@ check('attaque depuis la droite dans le bloc -> 3e point', landingOutcome(startR
 check('attaque depuis la droite dans le filet -> = automatique', landingOutcome(startRight, { x: 95, y: 50 }, 'attack')?.result === '=');
 
 console.log('\n== Rebond en 3e point après touche au bloc ==');
-const rebOutLeft = blockReboundOutcome({ x: 70, y: -2 });
-const rebOutRight = blockReboundOutcome({ x: 192, y: 30 });
-const rebInAttackerSide = blockReboundOutcome({ x: 78, y: 35 });
-const rebInOpponentSide = blockReboundOutcome({ x: 130, y: 45 });
+const rebOutLeft = blockReboundOutcome({ x: 70, y: -2 }, startAtk);
+const rebOutRight = blockReboundOutcome({ x: 192, y: 30 }, startAtk);
+const rebInAttackerSide = blockReboundOutcome({ x: 78, y: 35 }, startAtk);
+const rebInOpponentSide = blockReboundOutcome({ x: 130, y: 45 }, startAtk);
+const rebRightInOwnSide = blockReboundOutcome({ x: 130, y: 45 }, startRight);
+const rebRightInOppSide = blockReboundOutcome({ x: 70, y: 45 }, startRight);
 check('3e point OUT (côté attaquant) -> # automatique (flèche verte)', rebOutLeft.type === 'auto' && rebOutLeft.result === '#');
 check('3e point OUT (côté défense) -> # automatique (flèche verte)', rebOutRight.type === 'auto' && rebOutRight.result === '#');
-check('3e point dans le terrain (camp attaquant) -> choix +, 0 ou /', rebInAttackerSide.type === 'popup' && rebInAttackerSide.choices.join(',') === '+,0,/');
-check('3e point dans le terrain (camp adverse) -> choix +, 0 ou /', rebInOpponentSide.type === 'popup' && rebInOpponentSide.choices.join(',') === '+,0,/');
+check('3e point dans le terrain (camp attaquant) -> choix +, 0 ou /', rebInAttackerSide.type === 'popup' && rebInAttackerSide.inOpponentCourt === false && rebInAttackerSide.choices.join(',') === '+,0,/');
+check('3e point dans le terrain (camp adverse) -> choix #, +, 0 ou /', rebInOpponentSide.type === 'popup' && rebInOpponentSide.inOpponentCourt === true && rebInOpponentSide.choices.join(',') === '#,+,0,/');
+check('attaque depuis la droite : rebond dans son camp -> +, 0 ou /', rebRightInOwnSide.type === 'popup' && rebRightInOwnSide.inOpponentCourt === false && rebRightInOwnSide.choices.join(',') === '+,0,/');
+check('attaque depuis la droite : rebond dans le camp adverse -> #, +, 0 ou /', rebRightInOppSide.type === 'popup' && rebRightInOppSide.inOpponentCourt === true && rebRightInOppSide.choices.join(',') === '#,+,0,/');
 
 console.log('\n== Balle câblée au service (3e point après touche du filet) ==');
 const cordInOpp = netCordReboundOutcome({ x: 135, y: 45 }, startSrv);
@@ -188,6 +211,83 @@ const line = straightPath(from, to);
 check('trait droit : commande L', line.d.includes('L') && !line.d.includes('Q'), line.d);
 const boPath = shotPath({ x: 72, y: 20 }, { x: 112, y: 2 }, '#', { x: 99, y: 24 });
 check('tracé 3 points au bloc (M ... L ... L ...)', boPath.d === 'M 72 20 L 99 24 L 112 2', boPath.d);
+
+console.log('\n== Feintes en arc de cercle (notées comme les attaques) ==');
+check('resultIsArc avec attackType=feinte', resultIsArc('#', 'feinte') === true && resultIsArc('+', 'feinte') === true && resultIsArc('0', 'feinte') === true && resultIsArc('=', 'feinte') === true);
+check('resultIsArc sans feinte reste faux', resultIsArc('#', 'normal') === false && resultIsArc('+', 'normal') === false);
+check('normalizeAttackType et attackTypeLabel', normalizeAttackType('feinte') === 'feinte' && normalizeAttackType('normal') === 'normal' && attackTypeLabel('feinte') === 'Feinte' && attackTypeLabel('normal') === 'Frappée');
+check('compatibilité héritée feinte_point / feinte_continuite', normalizeAttackType(null, 'feinte_point') === 'feinte' && normalizeAttackType(null, 'feinte_continuite') === 'feinte');
+const feintArc = shotPath(from, to, '#', null, true);
+const normalLine = shotPath(from, to, '#', null, false);
+check('feinte # tracée en arc de cercle (Q) et non en ligne droite', feintArc.arc === true && feintArc.d.includes('Q') && !normalLine.arc && normalLine.d.includes('L'));
+check('feinte + garde la couleur bleue et le tracé en arc', resultColor('+', 'attack') === '#4285f4' && shotPath(from, to, '+', null, true).arc === true);
+check('feinte 0 garde la couleur orange et le tracé en arc', resultColor('0', 'attack') === '#ff8f00' && shotPath(from, to, '0', null, true).arc === true);
+check('feinte = garde la couleur rouge et le tracé en arc', resultColor('=', 'attack') === '#ea4335' && shotPath(from, to, '=', null, true).arc === true);
+const vFeint = verticalShotPath({ x: 80, y: 20 }, { x: 120, y: 20 }, '#', null, false, true);
+const cFeint = arcPath({ x: 80, y: 20 }, { x: 120, y: 20 });
+const expectedVCtrl = toVerticalView(cFeint.control, false);
+check('verticalShotPath projette le point de contrôle canonique de l’arc', vFeint.arc === true && vFeint.d.includes('Q') && vFeint.control.x === expectedVCtrl.x && vFeint.control.y === expectedVCtrl.y, JSON.stringify(vFeint));
+check('ARC_BULGE conservé à 32', ARC_BULGE === 32);
+
+// Sélection par zone sur l'arc d'une feinte (et non sur la corde droite)
+const feintShotObj = { kind: 'attack', attack_type: 'feinte', result: '#', start: { x: 80, y: 20 }, end: { x: 120, y: 20 } };
+const normalShotObj = { kind: 'attack', attack_type: 'normal', result: '#', start: { x: 80, y: 20 }, end: { x: 120, y: 20 } };
+const apex = {
+  x: (feintShotObj.start.x + 2 * cFeint.control.x + feintShotObj.end.x) / 4,
+  y: (feintShotObj.start.y + 2 * cFeint.control.y + feintShotObj.end.y) / 4,
+};
+const apexBox = { x: apex.x - 2, y: apex.y - 2, w: 4, h: 4 };
+check('shotHitsRect détecte la feinte au sommet de son arc', shotHitsRect(feintShotObj, apexBox) === true);
+check('shotHitsRect ne détecte pas l’attaque droite au sommet de l’arc', shotHitsRect(normalShotObj, apexBox) === false);
+check('isFeintShot distingue feinte et attaque normale', isFeintShot(feintShotObj) === true && isFeintShot(normalShotObj) === false && isFeintShot({ kind: 'serve', attack_type: 'feinte', result: '#' }) === false);
+
+// Filtre et mise à jour en masse du type d'attaque
+const mixedAttacks = [
+  { id: 10, kind: 'attack', attack_type: 'normal', result: '#', start: { x: 75, y: 20 }, end: { x: 140, y: 25 } },
+  { id: 11, kind: 'attack', attack_type: 'feinte', result: '+', start: { x: 75, y: 20 }, end: { x: 115, y: 30 } },
+  { id: 12, kind: 'attack', attack_type: 'normal', via: { x: 99, y: 22 }, result: '#', start: { x: 75, y: 20 }, end: { x: 130, y: 40 } },
+];
+check('filterShotsByAttackType feinte isole les feintes', filterShotsByAttackType(mixedAttacks, 'feinte').length === 1 && filterShotsByAttackType(mixedAttacks, 'feinte')[0].id === 11);
+check('filterShotsByAttackType normal isole les frappées', filterShotsByAttackType(mixedAttacks, 'normal').length === 2);
+const toggledToFeint = updateSelectedShotsAttackType(mixedAttacks, [mixedAttacks[0], mixedAttacks[2]], 'feinte');
+check('updateSelectedShotsAttackType passe une attaque directe en feinte sans toucher au rebond bloc (via)', toggledToFeint[0].attack_type === 'feinte' && toggledToFeint[2].attack_type === 'normal');
+
+// Persistance round-trip shotToRow / shotFromRow pour feinte + legacy
+const feintRow = shotToRow({
+  team_side: 'home',
+  player_number: 4,
+  kind: 'attack',
+  start: { x: 75, y: 20 },
+  end: { x: 118, y: 35 },
+  result: '0',
+  attack_type: 'feinte',
+});
+check('shotToRow conserve result=0 et attack_type=feinte', feintRow.result === '0' && feintRow.attack_type === 'feinte');
+const feintRestored = shotFromRow({
+  id: 21,
+  team_side: 'home',
+  player_number: 4,
+  kind: 'attack',
+  start_x: 75,
+  start_y: 20,
+  end_x: 118,
+  end_y: 35,
+  result: '0',
+  attack_type: 'feinte',
+});
+check('shotFromRow restaure result=0 et attack_type=feinte', feintRestored.result === '0' && feintRestored.attack_type === 'feinte');
+const legacyFeintRestored = shotFromRow({
+  id: 22,
+  team_side: 'home',
+  player_number: 4,
+  kind: 'attack',
+  start_x: 75,
+  start_y: 20,
+  end_x: 118,
+  end_y: 35,
+  result: 'feinte_point',
+});
+check('shotFromRow migre legacy feinte_point vers result=# + attack_type=feinte', legacyFeintRestored.result === '#' && legacyFeintRestored.attack_type === 'feinte');
 
 const fakeEl = {
   getBoundingClientRect: () => ({

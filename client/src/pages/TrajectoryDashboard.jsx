@@ -2,9 +2,10 @@ import PancakeLogo from '../components/PancakeLogo';
 // ============================================================================
 // Fiche de trajectoire d'un match (mode Annotation — notations DataVolley).
 //   • Attaque : # (vert), + (bleu), 0 (orange), = (rouge si dehors ou filet) ;
+//     Frappée = flèche droite · Feinte = flèche en arc de cercle ;
 //     si le 2e point touche la zone de bloc (affichée en transparence au survol),
-//     un 3e point est tracé : OUT → # (vert) automatique, dans le terrain →
-//     choix entre +, 0 ou / (contre gagnant, rouge).
+//     un 3e point est tracé : OUT → # (vert) automatique, dans le terrain adverse →
+//     choix entre #, +, 0 ou /, dans le camp de l'attaquant → choix entre +, 0 ou /.
 //   • Service : # (vert), + (bleu), ! (bleu), 0 (bleu), - (bleu),
 //     = (rouge si dehors ou filet).
 // ============================================================================
@@ -17,11 +18,14 @@ import ShortcutSettings from '../components/ShortcutSettings';
 import useKindShortcut from '../hooks/useKindShortcut';
 import { teamsAPI, trajectoryAPI } from '../services/api';
 import {
+  ATTACK_TYPES,
+  DEFAULT_ATTACK_TYPE,
   DEFAULT_SERVE_TYPE,
   FAULT_RESULT,
   SERVE_TYPES,
   TRAJECTORY_KINDS,
   WIN_RESULT,
+  attackTypeLabel,
   blockReboundOutcome,
   countByResult,
   formatEffPct,
@@ -39,6 +43,7 @@ import {
   shotFromRow,
   shotToRow,
   teamReport,
+  updateSelectedShotsAttackType,
   updateSelectedShotsServeType,
 } from '../utils/trajectory';
 import { formatKeyLabel } from '../utils/shortcuts';
@@ -63,6 +68,7 @@ export default function TrajectoryDashboard() {
   const [side, setSide] = useState('home');
   const [kind, setKind] = useState('serve');
   const [serveType, setServeType] = useState(DEFAULT_SERVE_TYPE);
+  const [attackType, setAttackType] = useState(DEFAULT_ATTACK_TYPE);
   const [pending, setPending] = useState(null); // flèche en attente de notation DataVolley
   const [blockOutPending, setBlockOutPending] = useState(null); // 3e point après touche au bloc
   const [saving, setSaving] = useState(false);
@@ -188,6 +194,7 @@ export default function TrajectoryDashboard() {
         via: null,
         end: to,
         serve_type: kind === 'serve' ? serveType : null,
+        attack_type: kind === 'attack' ? attackType : null,
         set_number: null,
       };
 
@@ -201,13 +208,14 @@ export default function TrajectoryDashboard() {
         const resCode = outcome.result || FAULT_RESULT;
         addShot({ ...base, result: resCode });
         const reasonText = outcome.reason === 'net' ? 'Dans le filet' : 'Hors des lignes';
-        notify(true, `${reasonText} (${resCode}) — n°${player.number} : flèche rouge enregistrée.`);
+        const feintText = kind === 'attack' && attackType === 'feinte' ? ' · Feinte' : '';
+        notify(true, `${reasonText} (${resCode}${feintText}) — n°${player.number} : flèche rouge enregistrée.`);
         return;
       }
 
       if (outcome?.type === 'block') {
-        setBlockOutPending({ ...base, via: to, end: null, player });
-        notify(true, `Touche au bloc (n°${player.number}) : tracez le 3e point (OUT → # vert, dans le terrain → +, 0 ou /).`);
+        setBlockOutPending({ ...base, attack_type: DEFAULT_ATTACK_TYPE, via: to, end: null, player });
+        notify(true, `Touche au bloc (n°${player.number}) : tracez le 3e point (OUT → # vert, terrain adverse → #, +, 0 ou /, camp → +, 0 ou /).`);
         return;
       }
 
@@ -217,9 +225,9 @@ export default function TrajectoryDashboard() {
         return;
       }
 
-      setPending({ ...base, player, afterBlock: false, afterNetCord: false });
+      setPending({ ...base, player, afterBlock: false, inOpponentCourt: false, afterNetCord: false });
     },
-    [side, kind, serveType, addShot, notify]
+    [side, kind, serveType, attackType, addShot, notify]
   );
 
   const handleCompleteBlockTouch = useCallback(
@@ -260,7 +268,7 @@ export default function TrajectoryDashboard() {
       }
 
       // Cas 2 : Attaque avec touche au bloc
-      const rebound = blockReboundOutcome(endPoint);
+      const rebound = blockReboundOutcome(endPoint, blockOutPending.start);
       if (rebound?.type === 'auto') {
         const resCode = rebound.result || WIN_RESULT;
         addShot({
@@ -272,6 +280,7 @@ export default function TrajectoryDashboard() {
           end: endPoint,
           result: resCode,
           serve_type: null,
+          attack_type: DEFAULT_ATTACK_TYPE,
           set_number: blockOutPending.set_number ?? null,
         });
         notify(true, `Bloc-out (${resCode}) — n°${blockOutPending.player_number} : flèche verte enregistrée.`);
@@ -279,11 +288,13 @@ export default function TrajectoryDashboard() {
         return;
       }
 
-      // 3e point dans le terrain : l'utilisateur choisit entre +, 0 ou /
+      // 3e point dans le terrain : terrain adverse → #, +, 0 ou / ; camp attaquant → +, 0 ou /
       setPending({
         ...blockOutPending,
+        attack_type: DEFAULT_ATTACK_TYPE,
         end: endPoint,
         afterBlock: true,
+        inOpponentCourt: Boolean(rebound?.inOpponentCourt),
         afterNetCord: false,
       });
       setBlockOutPending(null);
@@ -333,9 +344,26 @@ export default function TrajectoryDashboard() {
     [notify]
   );
 
+  const handleChangeAttackType = useCallback(
+    (player, targetShots, nextAttackType) => {
+      if (!targetShots?.length) return;
+      dirtyRef.current = true;
+      setShots((prev) => updateSelectedShotsAttackType(prev, targetShots, nextAttackType));
+      const n = targetShots.length;
+      notify(
+        true,
+        `${n} attaque${n > 1 ? 's' : ''} passée${n > 1 ? 's' : ''} en ${attackTypeLabel(nextAttackType).toLowerCase()} — n°${player.number}.`
+      );
+    },
+    [notify]
+  );
+
   const chooseResult = useCallback(
     (result) => {
       if (!pending) return;
+      const finalAttackType = pending.kind === 'attack'
+        ? (pending.afterBlock ? DEFAULT_ATTACK_TYPE : (pending.attack_type || DEFAULT_ATTACK_TYPE))
+        : null;
       addShot({
         team_side: pending.team_side,
         player_number: pending.player_number,
@@ -345,9 +373,11 @@ export default function TrajectoryDashboard() {
         end: pending.end,
         result,
         serve_type: pending.kind === 'serve' ? (pending.serve_type || serveType) : null,
+        attack_type: finalAttackType,
         set_number: pending.set_number ?? null,
       });
-      notify(true, `Notation ${resultLabel(result, pending.kind)} — n°${pending.player_number} (${kindLabelOf(pending.kind)}).`);
+      const feintSuffix = finalAttackType === 'feinte' ? ' · Feinte' : '';
+      notify(true, `Notation ${resultLabel(result, pending.kind)}${feintSuffix} — n°${pending.player_number} (${kindLabelOf(pending.kind)}).`);
       setPending(null);
     },
     [pending, serveType, addShot, notify]
@@ -378,13 +408,20 @@ export default function TrajectoryDashboard() {
     }
   };
 
-  // Échap ferme la popup, et les touches DataVolley (#, +, !, 0, -, /, =) sélectionnent directement la notation.
+  // Échap ferme la popup, F bascule Frappée/Feinte à l'attaque, et les touches DataVolley (#, +, !, 0, -, /, =) sélectionnent directement la notation.
   useEffect(() => {
     if (!pending) return undefined;
-    const allowed = popupResultsFor(pending.kind, Boolean(pending.afterBlock));
+    const allowed = popupResultsFor(pending.kind, Boolean(pending.afterBlock), Boolean(pending.inOpponentCourt));
     const onKey = (event) => {
       if (event.key === 'Escape') {
         setPending(null);
+        return;
+      }
+      if (pending.kind === 'attack' && !pending.afterBlock && (event.key === 'f' || event.key === 'F')) {
+        event.preventDefault();
+        setPending((prev) =>
+          prev ? { ...prev, attack_type: prev.attack_type === 'feinte' ? 'normal' : 'feinte' } : prev
+        );
         return;
       }
       if (allowed.includes(event.key)) {
@@ -441,7 +478,9 @@ export default function TrajectoryDashboard() {
     );
   }
 
-  const popupChoices = pending ? popupResultsFor(pending.kind, Boolean(pending.afterBlock)) : [];
+  const popupChoices = pending
+    ? popupResultsFor(pending.kind, Boolean(pending.afterBlock), Boolean(pending.inOpponentCourt))
+    : [];
 
   return (
     <div className="video-dashboard tj-page">
@@ -555,6 +594,25 @@ export default function TrajectoryDashboard() {
                   ))}
                 </div>
               )}
+              {kind === 'attack' && (
+                <div className="dv-stat-tabs" title="Type d'attaque par défaut (Frappée = flèche droite, Feinte = flèche en arc de cercle)">
+                  {ATTACK_TYPES.map((at) => (
+                    <button
+                      key={at.id}
+                      type="button"
+                      className={`video-tab ${attackType === at.id ? 'active' : ''}`}
+                      onClick={() => setAttackType(at.id)}
+                    >
+                      <svg width="20" height="10" aria-hidden="true" style={{ marginRight: 5, verticalAlign: 'middle' }}>
+                        {at.id === 'feinte'
+                          ? <path d="M 1 9 Q 10 -1 19 9" fill="none" stroke="currentColor" strokeWidth="2" />
+                          : <line x1="1" y1="5" x2="19" y2="5" stroke="currentColor" strokeWidth="2" />}
+                      </svg>
+                      {at.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="tj-toolbar-spacer" />
               <div className="tj-density-switch" role="group" aria-label="Taille des terrains">
                 {[
@@ -624,9 +682,10 @@ export default function TrajectoryDashboard() {
                 ) : (
                   <>
                     <strong>Attaque (terrain vertical · camp joueur en BAS ↑ adversaire en HAUT)</strong> · 1er clic : départ · 2e clic : arrivée. Hors limites ou filet →{' '}
-                    <strong>=</strong> (rouge auto). Dans le terrain → <strong>#</strong> (vert), <strong>+</strong> (bleu), <strong>0</strong> (orange).{' '}
+                    <strong>=</strong> (rouge auto). Dans le terrain → <strong>#</strong> (vert), <strong>+</strong> (bleu), <strong>0</strong> (orange) ou <strong>=</strong> (rouge).{' '}
+                    <strong>Feinte</strong> : choisissez <em>Feinte</em> dans la barre ou dans la popup (touche <em>F</em>) pour la noter comme une attaque avec une flèche en arc de cercle.{' '}
                     <strong>Touche au bloc</strong> : placez le 2e point dans la bande horizontale <em>ZONE DE BLOC</em> juste derrière le filet pour tracer un 3e point
-                    (OUT → <strong>#</strong> vert auto ; dans le terrain → <strong>+</strong>, <strong>0</strong> ou <strong>/</strong>).
+                    (OUT → <strong>#</strong> vert auto ; terrain adverse → <strong>#</strong>, <strong>+</strong>, <strong>0</strong> ou <strong>/</strong> ; retour dans le camp → <strong>+</strong>, <strong>0</strong> ou <strong>/</strong>).
                   </>
                 )}
               </div>
@@ -685,6 +744,7 @@ export default function TrajectoryDashboard() {
                       key={`${side}-${kind}-${player.number}`}
                       player={player}
                       kind={kind}
+                      attackType={attackType}
                       teams={{ left: currentName, right: opponentName }}
                       shots={playerShots}
                       flipped={flipped}
@@ -704,6 +764,9 @@ export default function TrajectoryDashboard() {
                       onDeleteShots={(targetShots) => handleDeleteSelected(player, targetShots)}
                       onChangeServeType={(targetShots, nextServeType) =>
                         handleChangeServeType(player, targetShots, nextServeType)
+                      }
+                      onChangeAttackType={(targetShots, nextAttackType) =>
+                        handleChangeAttackType(player, targetShots, nextAttackType)
                       }
                     />
                   );
@@ -810,7 +873,11 @@ export default function TrajectoryDashboard() {
               <p className="tj-result-context">
                 n°{pending.player_number}
                 {pending.player?.name ? ` · ${pending.player.name}` : ''} · {kindLabelOf(pending.kind)}
-                {pending.afterBlock ? ' (touche au bloc dans le terrain)' : ''}
+                {pending.afterBlock
+                  ? pending.inOpponentCourt
+                    ? ' (touche au bloc — terrain adverse)'
+                    : ' (touche au bloc — retour dans le camp)'
+                  : ''}
                 {pending.afterNetCord ? ' (balle câblée ayant franchi le filet)' : ''} · {currentName}
               </p>
               {pending.kind === 'serve' && (
@@ -849,11 +916,41 @@ export default function TrajectoryDashboard() {
                   })}
                 </div>
               )}
+              {pending.kind === 'attack' && !pending.afterBlock && (
+                <div
+                  className="dv-stat-tabs"
+                  style={{ marginBottom: 12, justifyContent: 'center' }}
+                  role="group"
+                  aria-label="Type d'attaque"
+                >
+                  {ATTACK_TYPES.map((at) => {
+                    const active = (pending.attack_type || DEFAULT_ATTACK_TYPE) === at.id;
+                    return (
+                      <button
+                        key={at.id}
+                        type="button"
+                        className={`video-tab ${active ? 'active' : ''}`}
+                        onClick={() => {
+                          setPending((prev) => (prev ? { ...prev, attack_type: at.id } : prev));
+                        }}
+                      >
+                        <svg width="26" height="12" aria-hidden="true" style={{ marginRight: 6 }}>
+                          {at.id === 'feinte'
+                            ? <path d="M 1 10 Q 13 -1 25 10" fill="none" stroke="currentColor" strokeWidth="2" />
+                            : <line x1="1" y1="6" x2="25" y2="6" stroke="currentColor" strokeWidth="2" />}
+                        </svg>
+                        {at.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="tj-result-grid">
                 {popupChoices.map((rid) => {
                   const meta = resultMeta(rid, pending.kind);
                   const col = resultColor(rid, pending.kind);
                   const isFloat = pending.kind === 'serve' && (pending.serve_type || serveType) === 'float';
+                  const isFeint = pending.kind === 'attack' && !pending.afterBlock && pending.attack_type === 'feinte';
                   return (
                     <button
                       key={rid}
@@ -875,16 +972,20 @@ export default function TrajectoryDashboard() {
                         {meta.short}
                       </span>
                       <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
-                        <svg width="48" height="10" aria-hidden="true">
-                          <line
-                            x1="2"
-                            y1="5"
-                            x2="46"
-                            y2="5"
-                            stroke={col}
-                            strokeWidth="2.4"
-                            strokeDasharray={isFloat ? '3.5 2.5' : undefined}
-                          />
+                        <svg width="48" height="14" aria-hidden="true">
+                          {isFeint ? (
+                            <path d="M 2 11 Q 24 -2 46 11" fill="none" stroke={col} strokeWidth="2.4" />
+                          ) : (
+                            <line
+                              x1="2"
+                              y1="7"
+                              x2="46"
+                              y2="7"
+                              stroke={col}
+                              strokeWidth="2.4"
+                              strokeDasharray={isFloat ? '3.5 2.5' : undefined}
+                            />
+                          )}
                         </svg>
                         <span style={{ fontSize: 12 }}>{meta.label}</span>
                       </span>
@@ -894,10 +995,12 @@ export default function TrajectoryDashboard() {
               </div>
               <p className="dv-hint">
                 {pending.afterBlock
-                  ? 'Le 3e point après le bloc est retombé dans le terrain : choisissez + (bleu), 0 (orange) ou / (contre gagnant, rouge). Vous pouvez aussi taper la touche directement au clavier.'
+                  ? pending.inOpponentCourt
+                    ? 'Le 3e point après le bloc est retombé dans le terrain adverse : choisissez # (vert), + (bleu), 0 (orange) ou / (contre gagnant, rouge). Vous pouvez aussi taper la touche directement au clavier.'
+                    : 'Le 3e point après le bloc est retombé dans le camp : choisissez + (bleu), 0 (orange) ou / (contre gagnant, rouge). Vous pouvez aussi taper la touche directement au clavier.'
                   : pending.kind === 'serve'
                     ? 'Service DataVolley : # (vert), + / ! / 0 / - (bleu), = (rouge). Vous pouvez aussi taper directement la touche au clavier.'
-                    : 'Attaque DataVolley : # (vert), + (bleu), 0 (orange), = (rouge). Vous pouvez aussi taper directement la touche au clavier.'}
+                    : 'Attaque DataVolley : # (vert), + (bleu), 0 (orange), = (rouge). Touche F pour basculer Frappée / Feinte (flèche en arc de cercle), ou tapez directement la notation au clavier.'}
               </p>
               <button className="btn btn-secondary" onClick={() => setPending(null)}>Annuler (Échap)</button>
             </motion.div>

@@ -44,6 +44,7 @@ mountSyncRoutes(router, syncHub.trajectories);
 const TEAM_SIDES = ['home', 'away'];
 const SHOT_KINDS = ['serve', 'attack'];
 const SERVE_TYPES = ['smashed', 'float'];
+const ATTACK_TYPES = ['normal', 'feinte'];
 // À garder aligné avec TRAJECTORY_RESULTS (client/src/utils/trajectory.js) +
 // valeurs héritées d'anciennes saisies pour compatibilité ascendante.
 const SHOT_RESULTS = [
@@ -211,6 +212,7 @@ function shotError(shot) {
   if (!SHOT_KINDS.includes(shot.kind)) return 'Type de frappe invalide';
   if (!SHOT_RESULTS.includes(shot.result)) return 'Issue invalide';
   if (shot.serve_type != null && !SERVE_TYPES.includes(shot.serve_type)) return 'Type de service invalide';
+  if (shot.attack_type != null && !ATTACK_TYPES.includes(shot.attack_type)) return 'Type d’attaque invalide';
   const coords = [shot.start?.x, shot.start?.y, shot.end?.x, shot.end?.y];
   if (coords.some((v) => typeof v !== 'number' || !Number.isFinite(v))) return 'Coordonnées invalides';
   if (shot.via != null) {
@@ -402,12 +404,15 @@ router.post('/:id/shots', authenticateToken, (req, res) => {
 
           const stmt = db.prepare(
             `INSERT INTO trajectory_shots
-              (match_id, team_side, player_number, kind, start_x, start_y, via_x, via_y, end_x, end_y, result, serve_type, set_number, timecode)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              (match_id, team_side, player_number, kind, start_x, start_y, via_x, via_y, end_x, end_y, result, serve_type, attack_type, set_number, timecode)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           );
 
           shots.forEach((shot) => {
             const tc = shot.timecode != null && Number.isFinite(Number(shot.timecode)) ? Number(shot.timecode) : null;
+            const attackType = shot.kind === 'attack'
+              ? (shot.attack_type === 'feinte' || shot.result === 'feinte_point' || shot.result === 'feinte_continuite' ? 'feinte' : 'normal')
+              : null;
             stmt.run(
               matchId,
               shot.team_side,
@@ -421,6 +426,7 @@ router.post('/:id/shots', authenticateToken, (req, res) => {
               Number(shot.end.y),
               shot.result,
               shot.kind === 'serve' ? (shot.serve_type || 'smashed') : null,
+              attackType,
               shot.set_number == null ? null : Number(shot.set_number),
               tc
             );

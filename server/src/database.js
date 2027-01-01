@@ -473,6 +473,7 @@ db.serialize(() => {
     end_y REAL NOT NULL,
     result TEXT NOT NULL,
     serve_type TEXT,
+    attack_type TEXT,
     set_number INTEGER,
     timecode REAL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -490,6 +491,7 @@ db.serialize(() => {
     if (!names.includes('via_x')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN via_x REAL');
     if (!names.includes('via_y')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN via_y REAL');
     if (!names.includes('serve_type')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN serve_type TEXT');
+    if (!names.includes('attack_type')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN attack_type TEXT');
     if (!names.includes('timecode')) steps.push('ALTER TABLE trajectory_shots ADD COLUMN timecode REAL');
     const runNext = (index) => {
       if (index >= steps.length) return migrationDone();

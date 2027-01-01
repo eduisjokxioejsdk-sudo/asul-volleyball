@@ -12,8 +12,9 @@
 //       - dans la zone de bloc (attaque, affichée en transparence derrière le filet)
 //         → active le tracé d'un 3e point :
 //             • 3e point OUT → '#' automatique (bloc-out, flèche verte) ;
-//             • 3e point dans le terrain → choix entre '+', '0' ou '/' ;
-//       - dans le terrain adverse → popup des notations DataVolley.
+//             • 3e point dans le terrain adverse → choix entre '#', '+', '0' ou '/' ;
+//             • 3e point dans le camp de l'attaquant → choix entre '+', '0' ou '/' ;
+//       - dans le terrain adverse → popup des notations DataVolley (Frappée droite ou Feinte en arc).
 // ============================================================================
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -36,6 +37,7 @@ import {
   blockZoneRect,
   computeHeatmap,
   countByResult,
+  isFeintShot,
   isHoveringNetBand,
   isPointInBlockZone,
   isPointNearBlockZone,
@@ -52,6 +54,7 @@ import {
   shotPath,
   svgPointFromEvent,
   toVerticalView,
+  verticalShotPath,
 } from '../utils/trajectory.js';
 import { Crosshair, Maximize2, Minimize2, Play, Target, Trash, Undo2, X } from './icons';
 
@@ -66,19 +69,11 @@ const KIND_TITLES = {
   all: 'SERVICES + ATTAQUE',
 };
 
-/** Projette une flèche canonique dans le repère vertical pour `shotPath`. */
-function verticalShotPath(from, to, resultId, via = null, flipped = false) {
-  const vFrom = toVerticalView(from, flipped);
-  const vTo = toVerticalView(to, flipped);
-  const vVia = via ? toVerticalView(via, flipped) : null;
-  if (!vFrom || !vTo) return { d: '', control: null, arc: false };
-  return shotPath(vFrom, vTo, resultId, vVia);
-}
-
 /** Terrain vertical cliquable : rendu à l'identique dans la carte et en version agrandie. */
 function CourtSvg({
   markerId,
   kind,
+  attackType = 'normal',
   displayMode = 'arrows',
   teams,
   shots,
@@ -592,11 +587,14 @@ function CourtSvg({
         const vE = toVerticalView(shot.end, flipped);
         const vV = shot.via ? toVerticalView(shot.via, flipped) : null;
         if (!vS || !vE) return null;
-        const path = shotPath(vS, vE, shot.result, vV);
+        const isFeint = isFeintShot({ ...shot, kind: shotKind });
+        const path = verticalShotPath(shot.start, shot.end, shot.result, shot.via, flipped, isFeint);
         const isSelected = selected.has(index);
         const strokeColor = isSelected ? SELECTION_COLOR : color;
         const isFloatServe = shotKind === 'serve' && shot.serve_type === 'float';
-        const serveTypeTitle = shotKind === 'serve' ? (isFloatServe ? ' (Flottant)' : ' (Smashé)') : '';
+        const shotTypeTitle = shotKind === 'serve'
+          ? (isFloatServe ? ' (Flottant)' : ' (Smashé)')
+          : (isFeint ? ' (Feinte)' : '');
         return (
           <g
             key={shot.id ?? `${shot.result}-${index}`}
@@ -604,7 +602,7 @@ function CourtSvg({
             className={`${isSelected ? 'tj-shot selected' : 'tj-shot'}${canClickShots ? ' clickable' : ''}`}
             opacity={hasSelection && !isSelected ? 0.22 : 1}
           >
-            <title>{`${resultLabel(shot.result, shotKind)}${serveTypeTitle}`}</title>
+            <title>{`${resultLabel(shot.result, shotKind)}${shotTypeTitle}`}</title>
             {canSelectShots && (
               <path
                 className="tj-shot-hit"
@@ -658,7 +656,8 @@ function CourtSvg({
             if (!shot) return null;
             const shotKind = shot.kind || (kind === 'serve' ? 'serve' : 'attack');
             const mKey = resultMarkerKey(shot.result, shotKind);
-            const previewPath = verticalShotPath(regroupHover, shot.end, shot.result, shot.via, flipped);
+            const isFeint = isFeintShot({ ...shot, kind: shotKind });
+            const previewPath = verticalShotPath(regroupHover, shot.end, shot.result, shot.via, flipped, isFeint);
             return (
               <path
                 key={`rg-${idx}`}
@@ -707,29 +706,33 @@ function CourtSvg({
       {!isHeatmap && vStart && (
         <g pointerEvents="none">
           <circle cx={vStart.x} cy={vStart.y} r="2.2" fill="var(--accent)" stroke="#151311" strokeWidth="0.45" />
-          {vHover && previewStroke && (
-            <>
-              <path
-                d={shotPath(vStart, vHover, '#').d}
-                fill="none"
-                stroke={previewStroke}
-                strokeWidth="1.4"
-                strokeDasharray="4 3"
-                markerEnd={previewMarker ? `url(#${markerId}-${previewMarker})` : undefined}
-                opacity="0.94"
-              />
-              {(previewOutcome?.type === 'block' || previewOutcome?.type === 'net_cord') && (
-                <circle
-                  cx={vHover.x}
-                  cy={vHover.y}
-                  r="2.6"
-                  fill={previewOutcome.type === 'net_cord' ? 'rgba(56, 189, 248, 0.28)' : 'rgba(245, 158, 11, 0.28)'}
-                  stroke={zoneAccentColor}
-                  strokeWidth="0.7"
+          {vHover && previewStroke && (() => {
+            const previewIsFeint = kind === 'attack' && attackType === 'feinte' && previewOutcome?.type !== 'block';
+            const previewPath = verticalShotPath(start, hover, '#', null, flipped, previewIsFeint);
+            return (
+              <>
+                <path
+                  d={previewPath.d}
+                  fill="none"
+                  stroke={previewStroke}
+                  strokeWidth="1.4"
+                  strokeDasharray="4 3"
+                  markerEnd={previewMarker ? `url(#${markerId}-${previewMarker})` : undefined}
+                  opacity="0.94"
                 />
-              )}
-            </>
-          )}
+                {(previewOutcome?.type === 'block' || previewOutcome?.type === 'net_cord') && (
+                  <circle
+                    cx={vHover.x}
+                    cy={vHover.y}
+                    r="2.6"
+                    fill={previewOutcome.type === 'net_cord' ? 'rgba(56, 189, 248, 0.28)' : 'rgba(245, 158, 11, 0.28)'}
+                    stroke={zoneAccentColor}
+                    strokeWidth="0.7"
+                  />
+                )}
+              </>
+            );
+          })()}
         </g>
       )}
 
@@ -791,8 +794,9 @@ function CourtSvg({
           );
         }
 
-        const rebound = hover ? blockReboundOutcome(hover) : null;
+        const rebound = hover ? blockReboundOutcome(hover, blockOutPending.start) : null;
         const isOutWin = rebound?.type === 'auto';
+        const isOppCourt = Boolean(rebound?.inOpponentCourt);
         const pendingColor = isOutWin ? COLOR_GREEN : rebound ? COLOR_BLUE : BLOCK_PREVIEW_COLOR;
         const pendingMarker = isOutWin ? 'hash' : rebound ? 'plus' : 'block';
         return (
@@ -832,7 +836,7 @@ function CourtSvg({
                   fontWeight="800"
                   fill={pendingColor}
                 >
-                  {isOutWin ? '# (Bloc-out)' : '+ / 0 / /'}
+                  {isOutWin ? '# (Bloc-out)' : isOppCourt ? '# / + / 0 / /' : '+ / 0 / /'}
                 </text>
               </>
             )}
@@ -851,6 +855,7 @@ export default function TrajectoryCourt({
   player,
   shots = [],
   kind,
+  attackType = 'normal',
   displayMode = 'arrows',
   teams,
   onComplete,
@@ -861,6 +866,7 @@ export default function TrajectoryCourt({
   onRegroup,
   onDeleteShots,
   onChangeServeType,
+  onChangeAttackType,
   onWatchVideos,
   readOnly = false,
   flipped = false,
@@ -883,6 +889,7 @@ export default function TrajectoryCourt({
   const canRegroup = !isHeatmap && typeof onRegroup === 'function';
   const canDelete = !isHeatmap && typeof onDeleteShots === 'function';
   const canChangeServeType = !isHeatmap && typeof onChangeServeType === 'function';
+  const canChangeAttackType = !isHeatmap && typeof onChangeAttackType === 'function';
 
   const selectedIndexes = useMemo(
     () => selectedIds.filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < shots.length),
@@ -897,6 +904,15 @@ export default function TrajectoryCourt({
     selectedServeShots.length > 0 && selectedServeShots.every((s) => s.serve_type !== 'float');
   const allSelectedFloat =
     selectedServeShots.length > 0 && selectedServeShots.every((s) => s.serve_type === 'float');
+
+  const selectedAttackShots = useMemo(
+    () => selectedIndexes.map((idx) => shots[idx]).filter((s) => s && (s.kind || kind) === 'attack' && !s.via),
+    [selectedIndexes, shots, kind]
+  );
+  const allSelectedNormalAttack =
+    selectedAttackShots.length > 0 && selectedAttackShots.every((s) => !isFeintShot({ ...s, kind: 'attack' }));
+  const allSelectedFeintAttack =
+    selectedAttackShots.length > 0 && selectedAttackShots.every((s) => isFeintShot({ ...s, kind: 'attack' }));
 
   const clearSelection = useCallback(() => {
     setSelection(null);
@@ -1129,6 +1145,7 @@ export default function TrajectoryCourt({
   const canClickShots = canSelectShots;
 
   const courtProps = {
+    attackType,
     displayMode,
     teams,
     shots,
@@ -1168,7 +1185,7 @@ export default function TrajectoryCourt({
           >
             {blockOutPending.kind === 'serve'
               ? 'Balle câblée : placez le 3e point (impact après filet)'
-              : 'Bloc touché : placez le 3e point (OUT → # · terrain → +/0//)'}
+              : 'Bloc touché : placez le 3e point (OUT → # · terrain adverse → #/+/0// · camp → +/0//)'}
           </span>
           {typeof onCancelBlockOut === 'function' && (
             <button
@@ -1251,6 +1268,32 @@ export default function TrajectoryCourt({
                   <line x1="1" y1="4" x2="15" y2="4" stroke="currentColor" strokeWidth="2" strokeDasharray="3 2" />
                 </svg>
                 Flottant
+              </button>
+            </span>
+          )}
+          {canChangeAttackType && selectedAttackShots.length > 0 && (
+            <span className="tj-serve-type-sel-group" role="group" aria-label="Modifier le type des attaques sélectionnées">
+              <button
+                type="button"
+                className={`tj-serve-type-sel-btn${allSelectedNormalAttack ? ' active' : ''}`}
+                onClick={() => onChangeAttackType(selectedAttackShots, 'normal')}
+                title="Passer toutes les attaques sélectionnées en frappée (flèche droite)"
+              >
+                <svg width="16" height="10" aria-hidden="true">
+                  <line x1="1" y1="5" x2="15" y2="5" stroke="currentColor" strokeWidth="2" />
+                </svg>
+                Frappée
+              </button>
+              <button
+                type="button"
+                className={`tj-serve-type-sel-btn${allSelectedFeintAttack ? ' active' : ''}`}
+                onClick={() => onChangeAttackType(selectedAttackShots, 'feinte')}
+                title="Passer toutes les attaques sélectionnées en feinte (flèche en arc de cercle)"
+              >
+                <svg width="16" height="10" aria-hidden="true">
+                  <path d="M 1 8 Q 8 0 15 8" fill="none" stroke="currentColor" strokeWidth="2" />
+                </svg>
+                Feinte
               </button>
             </span>
           )}

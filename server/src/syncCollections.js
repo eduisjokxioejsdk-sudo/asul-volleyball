@@ -230,6 +230,7 @@ const trajectoriesCollection = makeFlatCollection({
         end_y: Number(shot.end_y),
         result: shot.result,
         serve_type: shot.serve_type || null,
+        attack_type: shot.attack_type || null,
         set_number: shot.set_number == null ? null : Number(shot.set_number),
       });
     }
@@ -333,8 +334,8 @@ const trajectoriesCollection = makeFlatCollection({
     if (shots.length) {
       const stmt = db.prepare(
         `INSERT INTO trajectory_shots
-            (match_id, team_side, player_number, kind, start_x, start_y, via_x, via_y, end_x, end_y, result, serve_type, set_number)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            (match_id, team_side, player_number, kind, start_x, start_y, via_x, via_y, end_x, end_y, result, serve_type, attack_type, set_number)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
       for (const shot of shots) {
         stmt.run(
@@ -350,6 +351,7 @@ const trajectoriesCollection = makeFlatCollection({
           Number(shot.end_y),
           shot.result,
           shot.serve_type || null,
+          shot.attack_type || null,
           shot.set_number == null ? null : Number(shot.set_number)
         );
       }

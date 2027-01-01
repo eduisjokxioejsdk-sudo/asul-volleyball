@@ -204,6 +204,9 @@ export function actionsToTrajectoryShots(actions, setMap = null) {
     if (!t || !(number > 0)) { skipped += 1; continue; }
     const kind = a.action === 'S' ? 'serve' : 'attack';
     const result = resultFromAction(a);
+    const attackType = kind === 'attack'
+      ? (String(a.type || '').toUpperCase() === 'P' || String(a.kill_type || '').toUpperCase() === 'P' ? 'feinte' : 'normal')
+      : null;
     const key = a.uid ?? a.id ?? a.action_index;
     const setNumber = setMap && key != null ? Number(setMap.get(key)) || null : null;
     const tc = a.timecode != null && Number.isFinite(Number(a.timecode)) ? Number(a.timecode) : null;
@@ -214,6 +217,7 @@ export function actionsToTrajectoryShots(actions, setMap = null) {
       start: { x: Math.round(t.from.x * 10) / 10, y: Math.round(t.from.y * 10) / 10 },
       end: { x: Math.round(t.to.x * 10) / 10, y: Math.round(t.to.y * 10) / 10 },
       result,
+      attack_type: attackType,
       set_number: setNumber,
       timecode: tc,
     });

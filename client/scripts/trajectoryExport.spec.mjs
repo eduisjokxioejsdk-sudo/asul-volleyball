@@ -257,6 +257,27 @@ serveViewer.appListeners.change({
 });
 check('filtre Smashé masque le flottant en pointillés', !serveViewer.app.innerHTML.includes('stroke-dasharray="3.2 2.4"') && serveViewer.app.innerHTML.includes('· 1 flèche'));
 
+console.log('\n== Lecteur : feintes en arc de cercle & filtre type d’attaque ==');
+const feintExportData = buildTrajectoryData(match, [
+  { team_side: 'home', player_number: 4, kind: 'attack', start: { x: 75, y: 20 }, end: { x: 135, y: 25 }, result: '#', attack_type: 'normal' },
+  { team_side: 'home', player_number: 4, kind: 'attack', start: { x: 75, y: 20 }, end: { x: 120, y: 35 }, result: '+', attack_type: 'feinte' },
+]);
+check('export conserve attack_type feinte et la notation +', feintExportData.shots[1].attack_type === 'feinte' && feintExportData.shots[1].result === '+');
+const feintViewer = runViewer(feintExportData);
+feintViewer.appListeners.click({
+  target: { closest: (sel) => (sel === '[data-kind]' ? { getAttribute: () => 'attack' } : null) },
+});
+check('lecteur affiche le sélecteur de type d’attaque', feintViewer.app.innerHTML.includes('data-attack-type='));
+check('feinte tracée en arc de cercle (commande Q) avec mention Feinte', feintViewer.app.innerHTML.includes(' Q ') && feintViewer.app.innerHTML.includes('(Feinte)'));
+feintViewer.appListeners.change({
+  target: { value: 'feinte', closest: (sel) => (sel === '[data-attack-type]' ? { value: 'feinte' } : null) },
+});
+check('filtre Feinte isole la feinte en arc', feintViewer.app.innerHTML.includes('· 1 flèche') && feintViewer.app.innerHTML.includes(' Q '));
+feintViewer.appListeners.change({
+  target: { value: 'normal', closest: (sel) => (sel === '[data-attack-type]' ? { value: 'normal' } : null) },
+});
+check('filtre Frappée masque la feinte en arc', feintViewer.app.innerHTML.includes('· 1 flèche') && !feintViewer.app.innerHTML.includes(' Q '));
+
 console.log('\n== Lecteur : tri par poste de départ ==');
 check('sélecteur de poste dans le lecteur', VIEWER_JS.includes('data-zone='));
 check('postes proposés', VIEWER_JS.includes('4 — avant gauche') && VIEWER_JS.includes('Arrière (5, 6, 1, 7, 8, 9)'));
