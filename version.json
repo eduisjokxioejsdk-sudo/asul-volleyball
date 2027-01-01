@@ -1,8 +1,18 @@
 {
-  "version": "3.28.1",
+  "version": "3.28.2",
   "releasedAt": "2027-01-01",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.28.2",
+      "date": "2027-01-01",
+      "title": "Trajectoires : zoom et navigation sur le terrain en plein écran",
+      "items": [
+        "Zoom vectoriel jusqu'à 400 % dans la vue plein écran d'un terrain (à la molette centré sur le curseur ou via les boutons − / 100 % / +)",
+        "Navigation fluide sur le terrain zoomé au clic droit maintenu, au clic molette ou via le bouton « Déplacer »",
+        "Précision exacte conservée lors du zoom pour tracer des flèches, placer un 3e point au bloc ou sélectionner une zone"
+      ]
+    },
     {
       "version": "3.28.1",
       "date": "2027-01-01",

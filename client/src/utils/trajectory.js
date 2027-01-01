@@ -323,6 +323,56 @@ export const TRAJECTORY_VERTICAL_VIEWBOX = {
 export const TRAJECTORY_VERTICAL_VIEWBOX_STR =
   `${TRAJECTORY_VERTICAL_VIEWBOX.x} ${TRAJECTORY_VERTICAL_VIEWBOX.y} ${TRAJECTORY_VERTICAL_VIEWBOX.w} ${TRAJECTORY_VERTICAL_VIEWBOX.h}`;
 
+export const COURT_ZOOM_MIN = 1;
+export const COURT_ZOOM_MAX = 4;
+
+/**
+ * Calcule un viewBox SVG vertical zoomé (`scale` dans [1..4]) et centré sur `center`,
+ * borné pour rester dans les limites de `TRAJECTORY_VERTICAL_VIEWBOX`.
+ */
+export function computeZoomViewBox(scale = 1, center = null, base = TRAJECTORY_VERTICAL_VIEWBOX) {
+  const s = Math.max(COURT_ZOOM_MIN, Math.min(COURT_ZOOM_MAX, Number(scale) || 1));
+  if (s <= 1.001) {
+    return { x: base.x, y: base.y, w: base.w, h: base.h };
+  }
+  const w = base.w / s;
+  const h = base.h / s;
+  const cx = center && Number.isFinite(center.x) ? center.x : base.x + base.w / 2;
+  const cy = center && Number.isFinite(center.y) ? center.y : base.y + base.h / 2;
+  const x = Math.max(base.x, Math.min(base.x + base.w - w, cx - w / 2));
+  const y = Math.max(base.y, Math.min(base.y + base.h - h, cy - h / 2));
+  return { x: r1(x), y: r1(y), w: r1(w), h: r1(h) };
+}
+
+/**
+ * Zoom centré sur un point d'ancrage `anchor` (en coordonnées SVG verticales),
+ * de sorte que le point sous le curseur reste fixe à l'écran.
+ */
+export function zoomViewBoxAt(currentVb, nextScale, anchor = null, base = TRAJECTORY_VERTICAL_VIEWBOX) {
+  const s = Math.max(COURT_ZOOM_MIN, Math.min(COURT_ZOOM_MAX, Number(nextScale) || 1));
+  if (s <= 1.001) {
+    return { x: base.x, y: base.y, w: base.w, h: base.h };
+  }
+  const vb = currentVb || base;
+  const nextW = base.w / s;
+  const nextH = base.h / s;
+  const ax = anchor && Number.isFinite(anchor.x) ? anchor.x : vb.x + vb.w / 2;
+  const ay = anchor && Number.isFinite(anchor.y) ? anchor.y : vb.y + vb.h / 2;
+  const rx = vb.w > 0 ? (ax - vb.x) / vb.w : 0.5;
+  const ry = vb.h > 0 ? (ay - vb.y) / vb.h : 0.5;
+  const clampedX = Math.max(base.x, Math.min(base.x + base.w - nextW, ax - rx * nextW));
+  const clampedY = Math.max(base.y, Math.min(base.y + base.h - nextH, ay - ry * nextH));
+  return { x: r1(clampedX), y: r1(clampedY), w: r1(nextW), h: r1(nextH) };
+}
+
+/** Déplace un viewBox zoomé de `(dx, dy)` unités SVG verticales, borné au terrain complet. */
+export function panViewBox(currentVb, dx, dy, base = TRAJECTORY_VERTICAL_VIEWBOX) {
+  const vb = currentVb || base;
+  const clampedX = Math.max(base.x, Math.min(base.x + base.w - vb.w, vb.x + (Number(dx) || 0)));
+  const clampedY = Math.max(base.y, Math.min(base.y + base.h - vb.h, vb.y + (Number(dy) || 0)));
+  return { x: r1(clampedX), y: r1(clampedY), w: vb.w, h: vb.h };
+}
+
 const CANONICAL_SUM = LEFT_X + RIGHT_X; // 190
 const CANONICAL_Y_SUM = FREE + (FREE + M * U); // 100
 
@@ -543,12 +593,12 @@ export function netCordReboundOutcome(end, start = null) {
  * Tient également compte du `preserveAspectRatio="xMidYMid meet"` si le conteneur
  * SVG a une boîte légèrement différente du ratio du viewBox.
  */
-export function svgPointFromEvent(element, event, orientation = 'horizontal', flipped = false) {
+export function svgPointFromEvent(element, event, orientation = 'horizontal', flipped = false, customViewBox = null) {
   if (!element || !event) return null;
   const rect = typeof element.getBoundingClientRect === 'function' ? element.getBoundingClientRect() : null;
   if (!rect || !rect.width || !rect.height) return null;
   const isVert = orientation === 'vertical';
-  const vb = isVert ? TRAJECTORY_VERTICAL_VIEWBOX : TRAJECTORY_VIEWBOX;
+  const vb = customViewBox || (isVert ? TRAJECTORY_VERTICAL_VIEWBOX : TRAJECTORY_VIEWBOX);
 
   // Calcul exact tenant compte d'éventuelles marges preserveAspectRatio="xMidYMid meet"
   const scale = Math.min(rect.width / vb.w, rect.height / vb.h);

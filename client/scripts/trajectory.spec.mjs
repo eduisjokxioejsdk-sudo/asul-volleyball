@@ -26,6 +26,7 @@ import {
   blockReboundOutcome,
   blockZoneRect,
   computeHeatmap,
+  computeZoomViewBox,
   countByResult,
   emptyCounts,
   filterShots,
@@ -43,6 +44,7 @@ import {
   normalizeAttackType,
   normalizeRect,
   normalizeResultForKind,
+  panViewBox,
   popupResultsFor,
   rectToVerticalView,
   regroupShotsToStart,
@@ -65,6 +67,7 @@ import {
   toVerticalView,
   updateSelectedShotsAttackType,
   verticalShotPath,
+  zoomViewBoxAt,
 } from '../src/utils/trajectory.js';
 import { insideCourt } from '../src/utils/courtGeometry.js';
 
@@ -323,6 +326,29 @@ const fakeVertEl = {
 };
 const vCentre = svgPointFromEvent(fakeVertEl, { clientX: TRAJECTORY_VERTICAL_VIEWBOX.w, clientY: TRAJECTORY_VERTICAL_VIEWBOX.h }, 'vertical');
 check('clic au centre du terrain vertical = centre du filet (95 ; 50)', vCentre.x === 95 && vCentre.y === 50);
+
+console.log('\n== Zoom et déplacement (plein écran) ==');
+const z1 = computeZoomViewBox(1);
+check('zoom 1x = viewBox complet', z1.w === TRAJECTORY_VERTICAL_VIEWBOX.w && z1.h === TRAJECTORY_VERTICAL_VIEWBOX.h);
+const z2 = computeZoomViewBox(2);
+check('zoom 2x divise largeur et hauteur par 2', Math.abs(z2.w - TRAJECTORY_VERTICAL_VIEWBOX.w / 2) < 0.2 && Math.abs(z2.h - TRAJECTORY_VERTICAL_VIEWBOX.h / 2) < 0.2);
+const anchor = { x: 20, y: 115 };
+const zAt = zoomViewBoxAt(TRAJECTORY_VERTICAL_VIEWBOX, 2, anchor);
+const rxBefore = (anchor.x - TRAJECTORY_VERTICAL_VIEWBOX.x) / TRAJECTORY_VERTICAL_VIEWBOX.w;
+const ryBefore = (anchor.y - TRAJECTORY_VERTICAL_VIEWBOX.y) / TRAJECTORY_VERTICAL_VIEWBOX.h;
+const rxAfter = (anchor.x - zAt.x) / zAt.w;
+const ryAfter = (anchor.y - zAt.y) / zAt.h;
+check('zoomViewBoxAt conserve le point sous le curseur', Math.abs(rxBefore - rxAfter) < 0.01 && Math.abs(ryBefore - ryAfter) < 0.01);
+const panned = panViewBox(z2, 999, 999);
+check('panViewBox reste borné dans le viewBox complet', panned.x + panned.w <= TRAJECTORY_VERTICAL_VIEWBOX.x + TRAJECTORY_VERTICAL_VIEWBOX.w + 0.1 && panned.y + panned.h <= TRAJECTORY_VERTICAL_VIEWBOX.y + TRAJECTORY_VERTICAL_VIEWBOX.h + 0.1);
+const zoomedClick = svgPointFromEvent(
+  fakeVertEl,
+  { clientX: TRAJECTORY_VERTICAL_VIEWBOX.w, clientY: TRAJECTORY_VERTICAL_VIEWBOX.h },
+  'vertical',
+  false,
+  z2
+);
+check('clic au centre d’un terrain zoomé 2x centré = toujours centre du filet (95 ; 50)', zoomedClick.x === 95 && zoomedClick.y === 50);
 
 const zone = normalizeRect({ x: 40, y: 30 }, { x: 10, y: 60 });
 const flecheDroite = { start: { x: 0, y: 40 }, end: { x: 100, y: 40 }, result: '#' };

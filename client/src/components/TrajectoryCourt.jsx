@@ -27,6 +27,8 @@ import {
   COLOR_GREEN,
   COLOR_RED,
   CORD_PREVIEW_COLOR,
+  COURT_ZOOM_MAX,
+  COURT_ZOOM_MIN,
   SELECTION_COLOR,
   TRAJECTORY_MARKERS,
   TRAJECTORY_VERTICAL_COURT,
@@ -44,6 +46,7 @@ import {
   landingOutcome,
   netCordReboundOutcome,
   normalizeRect,
+  panViewBox,
   rectToVerticalView,
   resultColor,
   resultLabel,
@@ -55,8 +58,9 @@ import {
   svgPointFromEvent,
   toVerticalView,
   verticalShotPath,
+  zoomViewBoxAt,
 } from '../utils/trajectory.js';
-import { Crosshair, Maximize2, Minimize2, Play, Target, Trash, Undo2, X } from './icons';
+import { Crosshair, Hand, Maximize2, Minimize2, Minus, Play, Plus, RotateCcw, Target, Trash, Undo2, X } from './icons';
 
 const ZONE_KEYS = Object.keys(ZONE_CELLS);
 const SIDES = ['left', 'right'];
@@ -84,6 +88,14 @@ function CourtSvg({
   regroupHover,
   readOnly,
   flipped = false,
+  customViewBox = null,
+  panEnabled = false,
+  panMode = false,
+  panning = false,
+  onZoomWheel,
+  onPanStart,
+  onPanMove,
+  onPanEnd,
   onCourtClick,
   onMove,
   onLeave,
@@ -97,12 +109,29 @@ function CourtSvg({
   onSelectEnd,
   className,
 }) {
+  const svgRef = useRef(null);
   const capturedRef = useRef(false);
-  const pointOf = (event) => svgPointFromEvent(event.currentTarget, event, 'vertical', flipped);
+  const panCapturedRef = useRef(false);
+  const activeViewBox = customViewBox || TRAJECTORY_VERTICAL_VIEWBOX;
+  const activeViewBoxStr = customViewBox
+    ? `${customViewBox.x} ${customViewBox.y} ${customViewBox.w} ${customViewBox.h}`
+    : TRAJECTORY_VERTICAL_VIEWBOX_STR;
+  const pointOf = (event) => svgPointFromEvent(event.currentTarget, event, 'vertical', flipped, customViewBox);
   const isHeatmap = displayMode === 'heatmap';
-  const selectable = Boolean(!isHeatmap && canSelectShots && typeof onSelectStart === 'function');
+  const selectable = Boolean(!isHeatmap && !panMode && canSelectShots && typeof onSelectStart === 'function');
   const selected = useMemo(() => new Set(selectedIndexes || []), [selectedIndexes]);
   const hasSelection = selected.size > 0;
+
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || typeof onZoomWheel !== 'function') return undefined;
+    const handleWheel = (event) => {
+      event.preventDefault();
+      onZoomWheel(el, event);
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [onZoomWheel]);
 
   const heatmap = useMemo(
     () => (isHeatmap ? computeHeatmap(shots) : null),
@@ -110,7 +139,7 @@ function CourtSvg({
   );
 
   const handleClick = (event) => {
-    if (isHeatmap || !onCourtClick) return;
+    if (isHeatmap || panMode || !onCourtClick) return;
     const point = pointOf(event);
     if (!point) return;
     const shotEl = event.target?.closest?.('[data-shot-index]');
@@ -120,6 +149,24 @@ function CourtSvg({
   };
 
   const handlePointerDown = (event) => {
+    if (
+      panEnabled &&
+      typeof onPanStart === 'function' &&
+      (panMode || event.button === 1 || event.button === 2)
+    ) {
+      event.preventDefault();
+      panCapturedRef.current = false;
+      if (typeof event.currentTarget.setPointerCapture === 'function') {
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          panCapturedRef.current = true;
+        } catch {
+          // capture optionnelle
+        }
+      }
+      onPanStart(event.currentTarget, event);
+      return;
+    }
     if (!selectable) return;
     if (event.button != null && event.button !== 0) return;
     const point = pointOf(event);
@@ -129,7 +176,11 @@ function CourtSvg({
   };
 
   const handleMove = (event) => {
-    if (isHeatmap) return;
+    if (panning && typeof onPanMove === 'function') {
+      onPanMove(event.currentTarget, event);
+      return;
+    }
+    if (isHeatmap || panMode) return;
     const trackHover = !readOnly && (Boolean(start) || Boolean(blockOutPending) || kind === 'attack' || kind === 'serve');
     const needPoint = selectable || trackHover || Boolean(regrouping);
     const point = needPoint ? pointOf(event) : null;
@@ -154,6 +205,18 @@ function CourtSvg({
   };
 
   const handlePointerUp = (event) => {
+    if (panning && typeof onPanEnd === 'function') {
+      if (panCapturedRef.current && typeof event.currentTarget.releasePointerCapture === 'function' && event.pointerId != null) {
+        try {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        } catch {
+          // capture déjà relâchée
+        }
+      }
+      panCapturedRef.current = false;
+      onPanEnd();
+      return;
+    }
     if (!selectable || !onSelectEnd) return;
     if (capturedRef.current && typeof event.currentTarget.releasePointerCapture === 'function' && event.pointerId != null) {
       try {
@@ -235,10 +298,14 @@ function CourtSvg({
 
   return (
     <svg
-      viewBox={TRAJECTORY_VERTICAL_VIEWBOX_STR}
-      className={`tj-court-svg tj-court-vertical tj-kind-${kind}${selectable ? ' selectable' : ''}${regrouping ? ' regrouping' : ''}${isHeatmap ? ' heatmap' : ''} ${className || ''}`}
+      ref={svgRef}
+      viewBox={activeViewBoxStr}
+      className={`tj-court-svg tj-court-vertical tj-kind-${kind}${selectable ? ' selectable' : ''}${regrouping ? ' regrouping' : ''}${isHeatmap ? ' heatmap' : ''}${panMode ? ' pan-mode' : ''}${panning ? ' panning' : ''} ${className || ''}`}
       preserveAspectRatio="xMidYMid meet"
       onClick={handleClick}
+      onContextMenu={(event) => {
+        if (panEnabled) event.preventDefault();
+      }}
       onPointerDown={handlePointerDown}
       onPointerMove={handleMove}
       onPointerUp={handlePointerUp}
@@ -248,6 +315,7 @@ function CourtSvg({
       }}
       role="img"
       aria-label={`Terrain vertical de trajectoire — ${teams.left} (${flipped ? 'haut' : 'bas'})${teams.right ? ` contre ${teams.right} (${flipped ? 'bas' : 'haut'})` : ''}`}
+      data-zoom-vb={customViewBox ? `${activeViewBox.w}` : undefined}
     >
       <defs>
         {TRAJECTORY_MARKERS.map((m) => (
@@ -876,6 +944,10 @@ export default function TrajectoryCourt({
   const [start, setStart] = useState(null);
   const [hover, setHover] = useState(null);
   const [expanded, setExpanded] = useState(false);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [zoomVb, setZoomVb] = useState(TRAJECTORY_VERTICAL_VIEWBOX);
+  const [panMode, setPanMode] = useState(false);
+  const [panning, setPanning] = useState(false);
   const [selection, setSelection] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [dragging, setDragging] = useState(false);
@@ -883,7 +955,90 @@ export default function TrajectoryCourt({
   const [regroupHover, setRegroupHover] = useState(null);
 
   const dragStateRef = useRef(null);
+  const panStateRef = useRef(null);
   const suppressNextClickRef = useRef(false);
+
+  const resetZoom = useCallback(() => {
+    setZoomScale(1);
+    setZoomVb(TRAJECTORY_VERTICAL_VIEWBOX);
+    setPanMode(false);
+    setPanning(false);
+    panStateRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) resetZoom();
+  }, [expanded, resetZoom]);
+
+  const applyZoom = useCallback((nextScale, anchor = null) => {
+    const clamped = Math.max(COURT_ZOOM_MIN, Math.min(COURT_ZOOM_MAX, Math.round(nextScale * 100) / 100));
+    setZoomScale(clamped);
+    setZoomVb((prev) => zoomViewBoxAt(prev, clamped, anchor));
+    if (clamped <= 1.001) {
+      setPanMode(false);
+      setPanning(false);
+      panStateRef.current = null;
+    }
+  }, []);
+
+  const handleZoomWheel = useCallback(
+    (svgEl, event) => {
+      if (!svgEl || !event) return;
+      const rect = svgEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const vb = zoomVb;
+      const fitScale = Math.min(rect.width / vb.w, rect.height / vb.h);
+      const rw = vb.w * fitScale;
+      const rh = vb.h * fitScale;
+      const ox = rect.left + (rect.width - rw) / 2;
+      const oy = rect.top + (rect.height - rh) / 2;
+      const anchor = {
+        x: vb.x + ((event.clientX - ox) / (rw || 1)) * vb.w,
+        y: vb.y + ((event.clientY - oy) / (rh || 1)) * vb.h,
+      };
+      const factor = event.deltaY < 0 ? 1.2 : 1 / 1.2;
+      applyZoom(zoomScale * factor, anchor);
+    },
+    [zoomVb, zoomScale, applyZoom]
+  );
+
+  const handlePanStart = useCallback((svgEl, event) => {
+    panStateRef.current = {
+      lastX: event.clientX,
+      lastY: event.clientY,
+      moved: false,
+    };
+    setPanning(true);
+  }, []);
+
+  const handlePanMove = useCallback(
+    (svgEl, event) => {
+      const st = panStateRef.current;
+      if (!st || !svgEl) return;
+      const rect = svgEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dxPx = event.clientX - st.lastX;
+      const dyPx = event.clientY - st.lastY;
+      if (Math.abs(dxPx) > 1 || Math.abs(dyPx) > 1) st.moved = true;
+      st.lastX = event.clientX;
+      st.lastY = event.clientY;
+      setZoomVb((prev) => {
+        const fitScale = Math.min(rect.width / prev.w, rect.height / prev.h);
+        const dxSvg = -dxPx / (fitScale || 1);
+        const dySvg = -dyPx / (fitScale || 1);
+        return panViewBox(prev, dxSvg, dySvg);
+      });
+    },
+    []
+  );
+
+  const handlePanEnd = useCallback(() => {
+    if (panStateRef.current?.moved) {
+      suppressNextClickRef.current = true;
+    }
+    panStateRef.current = null;
+    setPanning(false);
+  }, []);
 
   const isHeatmap = displayMode === 'heatmap';
   const canRegroup = !isHeatmap && typeof onRegroup === 'function';
@@ -1426,7 +1581,73 @@ export default function TrajectoryCourt({
             >
               <div className="tj-zoom-layout">
                 <div className="tj-zoom-court-col">
-                  <CourtSvg markerId={`${markerId}-big`} kind={kind} className="tj-court-big" {...courtProps} />
+                  <div className="tj-zoom-controls" role="toolbar" aria-label="Contrôles de zoom du terrain">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm tj-icon-btn"
+                      onClick={() => applyZoom(zoomScale / 1.25)}
+                      disabled={zoomScale <= COURT_ZOOM_MIN + 0.01}
+                      title="Dézoomer"
+                    >
+                      <Minus size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="tj-zoom-pct-btn pk-mono"
+                      onClick={resetZoom}
+                      title="Réinitialiser le zoom à 100 %"
+                    >
+                      {Math.round(zoomScale * 100)}%
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm tj-icon-btn"
+                      onClick={() => applyZoom(zoomScale * 1.25)}
+                      disabled={zoomScale >= COURT_ZOOM_MAX - 0.01}
+                      title="Zoomer sur le terrain (jusqu'à 400 %)"
+                    >
+                      <Plus size={13} />
+                    </button>
+                    {zoomScale > 1.01 && (
+                      <>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${panMode ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => setPanMode((v) => !v)}
+                          title="Activer le déplacement du terrain zoomé au glisser (ou utilisez le clic droit)"
+                        >
+                          <Hand size={13} /> Déplacer
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm tj-icon-btn"
+                          onClick={resetZoom}
+                          title="Recentrer à 100 %"
+                        >
+                          <RotateCcw size={13} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  <CourtSvg
+                    markerId={`${markerId}-big`}
+                    kind={kind}
+                    className="tj-court-big"
+                    customViewBox={zoomScale > 1.01 ? zoomVb : null}
+                    panEnabled={zoomScale > 1.01}
+                    panMode={panMode && zoomScale > 1.01}
+                    panning={panning}
+                    onZoomWheel={handleZoomWheel}
+                    onPanStart={handlePanStart}
+                    onPanMove={handlePanMove}
+                    onPanEnd={handlePanEnd}
+                    {...courtProps}
+                  />
+                  <div className="tj-zoom-hint">
+                    {zoomScale > 1.01
+                      ? 'Molette : zoomer · Clic droit ou « Déplacer » : naviguer sur le terrain'
+                      : 'Utilisez la molette ou + / − pour zoomer sur une zone du terrain'}
+                  </div>
                 </div>
 
                 <div className="tj-zoom-side-col">
