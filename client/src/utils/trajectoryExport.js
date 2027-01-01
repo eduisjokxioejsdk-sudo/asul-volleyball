@@ -401,28 +401,36 @@ export const VIEWER_JS = `(function () {
 
   var ATTACK_START_ZONES = [
     { id: '4', label: '4 — avant gauche' },
-    { id: '3', label: '3 — avant centre' },
+    { id: 'decalee', label: 'Décalée' },
+    { id: 'fixe_avant', label: 'Fixe avant' },
+    { id: 'fixe_arriere', label: 'Fixe arrière' },
     { id: '2', label: '2 — avant droit' },
-    { id: 'arriere', label: 'Arrière (5, 6, 1, 7, 8, 9)' }
+    { id: '6', label: '6 — arrière centre' },
+    { id: '1', label: '1 — arrière droit' }
   ];
 
-  function attackZone(start, side) {
+  function attackZone(start) {
     if (!start) return null;
-    var depth = side === 'away' ? (RIGHT_X - start.x) / U : (start.x - LEFT_X) / U;
-    var width = side === 'away' ? M - (start.y - FREE) / U : (start.y - FREE) / U;
+    var fromRight = start.x > NET_X;
+    var depth = fromRight ? (RIGHT_X - start.x) / U : (start.x - LEFT_X) / U;
+    var width = fromRight ? M - (start.y - FREE) / U : (start.y - FREE) / U;
     if (depth >= M - ATTACK_M) {
-      if (width < M / 3) return '4';
-      if (width < (M / 3) * 2) return '3';
+      if (width < 1.8) return '4';
+      if (width < 3.6) return 'decalee';
+      if (width < 5.4) return 'fixe_avant';
+      if (width < 7.2) return 'fixe_arriere';
       return '2';
     }
-    return 'arriere';
+    if (width >= 6) return '1';
+    if (width >= 3) return '6';
+    return 'autre';
   }
 
-  function filterByZone(shots, zones, side) {
+  function filterByZone(shots, zones) {
     var wanted = zones || [];
     if (wanted.length === 0) return shots;
     return shots.filter(function (s) {
-      return s.kind !== 'attack' || wanted.indexOf(attackZone(s.start, side)) > -1;
+      return s.kind !== 'attack' || wanted.indexOf(attackZone(s.start)) > -1;
     });
   }
 
@@ -463,7 +471,7 @@ export const VIEWER_JS = `(function () {
     return D.shots.filter(function (s) { return s.team_side === side && s.kind === kind; });
   }
   function zoneShots(side, kind) {
-    var byZone = filterByZone(sideShots(side, kind), state.zone === 'all' ? [] : [state.zone], side);
+    var byZone = filterByZone(sideShots(side, kind), state.zone === 'all' ? [] : [state.zone]);
     return filterByAttackType(filterByServeType(byZone, state.serveType), state.attackType);
   }
   function shownShots(side, kind) {

@@ -17,8 +17,10 @@ import TrajectoryServeTypeFilter from '../components/TrajectoryServeTypeFilter';
 import TrajectoryAttackTypeFilter from '../components/TrajectoryAttackTypeFilter';
 import { teamsAPI, trajectoryAPI } from '../services/api';
 import {
+  ATTACK_START_ZONES,
   DISPLAY_MODES,
   TRAJECTORY_KINDS,
+  countByAttackZone,
   countByResult,
   filterShots,
   filterShotsByAttackType,
@@ -114,11 +116,15 @@ export default function TrajectoryTeamReport() {
   );
   const allIncluded = includedMatches.length === matches.length;
   const kindShots = useMemo(() => shotsOfKind(allShots, kind), [allShots, kind]);
+  const attackZoneCounts = useMemo(
+    () => countByAttackZone(filterShotsByAttackType(kindShots, attackType)),
+    [kindShots, attackType]
+  );
   const zoneShots = useMemo(
     () =>
       filterShotsByAttackType(
         filterShotsByServeType(
-          filterShotsByZone(kindShots, zone === 'all' ? [] : [zone], 'home'),
+          filterShotsByZone(kindShots, zone === 'all' ? [] : [zone]),
           serveType
         ),
         attackType
@@ -303,7 +309,7 @@ export default function TrajectoryTeamReport() {
               {kind !== 'serve' && (
                 <>
                   <TrajectoryAttackTypeFilter value={attackType} onChange={setAttackType} />
-                  <TrajectoryZoneFilter value={zone} onChange={setZone} />
+                  <TrajectoryZoneFilter value={zone} onChange={setZone} counts={attackZoneCounts} />
                 </>
               )}
               <TrajectoryFilter
@@ -497,7 +503,9 @@ export default function TrajectoryTeamReport() {
                           }}
                         >
                           Tableau — {kindLabel}
-                          {kind !== 'serve' && zone !== 'all' ? ` · poste ${zone === 'arriere' ? 'arrière' : zone}` : ''}
+                          {kind !== 'serve' && zone !== 'all'
+                            ? ` · départ ${ATTACK_START_ZONES.find((z) => z.id === zone)?.label || zone}`
+                            : ''}
                           {' · '}
                           {zoneShots.length} flèche{zoneShots.length > 1 ? 's' : ''} prise{zoneShots.length > 1 ? 's' : ''} en compte
                         </caption>

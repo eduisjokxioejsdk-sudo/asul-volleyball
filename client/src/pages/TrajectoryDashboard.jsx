@@ -681,7 +681,7 @@ export default function TrajectoryDashboard() {
                   </>
                 ) : (
                   <>
-                    <strong>Attaque (terrain vertical · camp joueur en BAS ↑ adversaire en HAUT)</strong> · 1er clic : départ · 2e clic : arrivée. Hors limites ou filet →{' '}
+                    <strong>Attaque (terrain vertical · camp joueur en BAS ↑ adversaire en HAUT)</strong> · 1er clic dans une des 7 zones transparentes de départ (<em>4, Décalée, Fixe avant, Fixe arrière, 2, 6, 1</em> — aimantation automatique au bon point) · 2e clic : arrivée. Hors limites ou filet →{' '}
                     <strong>=</strong> (rouge auto). Dans le terrain → <strong>#</strong> (vert), <strong>+</strong> (bleu), <strong>0</strong> (orange) ou <strong>=</strong> (rouge).{' '}
                     <strong>Feinte</strong> : choisissez <em>Feinte</em> dans la barre ou dans la popup (touche <em>F</em>) pour la noter comme une attaque avec une flèche en arc de cercle.{' '}
                     <strong>Touche au bloc</strong> : placez le 2e point dans la bande horizontale <em>ZONE DE BLOC</em> juste derrière le filet pour tracer un 3e point

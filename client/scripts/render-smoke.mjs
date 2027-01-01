@@ -590,6 +590,7 @@ console.log('\n== Fiches de trajectoires (terrain, consultation et annotation) =
       })
     );
     check('TrajectoryCourt en annotation se rend avec zones de sélection', /tj-court-svg/.test(courtHtml) && /tj-shot-hit/.test(courtHtml));
+    check('TrajectoryCourt affiche les 7 zones transparentes de départ d’attaque', /tj-attack-start-zones/.test(courtHtml) && /data-start-zone="fixe_avant"/.test(courtHtml) && /data-start-zone="decalee"/.test(courtHtml));
     check('TrajectoryCourt trace la feinte en arc de cercle (Q)', /d="M [^"]* Q /.test(courtHtml) && /\(Feinte\)/.test(courtHtml));
 
     const consultCourtHtml = renderToString(

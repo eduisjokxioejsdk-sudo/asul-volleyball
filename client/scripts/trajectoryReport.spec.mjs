@@ -94,20 +94,24 @@ check('7 notations au catalogue global', TRAJECTORY_RESULTS.length === 7 && resu
 check('inclut / (attaque) et ! (service)', resultsForKind('all').some((r) => r.id === '/') && resultsForKind('all').some((r) => r.id === '!'));
 
 console.log('\n== Tri des attaques par poste de départ ==');
-check('4 postes proposés', ATTACK_START_ZONES.map((z) => z.id).join(',') === '4,3,2,arriere');
-check('avant gauche → zone 4', attackZone({ x: 75, y: 20 }) === '4');
-check('avant centre → zone 3', attackZone({ x: 75, y: 50 }) === '3');
-check('avant droit → zone 2', attackZone({ x: 75, y: 80 }) === '2');
-check('fond de terrain → arrière', attackZone({ x: 30, y: 20 }) === 'arriere');
-check('côté droit : avant gauche → zone 4', attackZone({ x: 115, y: 80 }, 'away') === '4');
+check('7 postes proposés', ATTACK_START_ZONES.map((z) => z.id).join(',') === '4,decalee,fixe_avant,fixe_arriere,2,6,1');
+check('avant gauche → zone 4', attackZone({ x: 85, y: 14 }) === '4');
+check('décalée → decalee', attackZone({ x: 85, y: 32 }) === 'decalee');
+check('fixe avant → fixe_avant', attackZone({ x: 85, y: 50 }) === 'fixe_avant');
+check('fixe arrière → fixe_arriere', attackZone({ x: 85, y: 68 }) === 'fixe_arriere');
+check('avant droit → zone 2', attackZone({ x: 85, y: 86 }) === '2');
+check('arrière centre → zone 6', attackZone({ x: 57, y: 50 }) === '6');
+check('arrière droit → zone 1', attackZone({ x: 57, y: 80 }) === '1');
+check('côté droit (DataVolley away) : avant gauche → zone 4', attackZone({ x: 105, y: 86 }) === '4');
 
 const zoneShots = [
   { kind: 'serve', start: { x: 2, y: 80 } },
-  { kind: 'attack', start: { x: 75, y: 20 } },
-  { kind: 'attack', start: { x: 75, y: 80 } },
-  { kind: 'attack', start: { x: 30, y: 50 } },
+  { kind: 'attack', start: { x: 85, y: 14 } },
+  { kind: 'attack', start: { x: 85, y: 86 } },
+  { kind: 'attack', start: { x: 57, y: 50 } },
 ];
 check('zone 4 : le service reste affiché', filterShotsByZone(zoneShots, ['4']).length === 2);
+check('zone 6 : filtre la pipe (service conservé)', filterShotsByZone(zoneShots, ['6']).length === 2);
 
 console.log('\n== Compteurs de la sélection (consultation) ==');
 const selectionShots = [

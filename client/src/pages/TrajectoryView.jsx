@@ -25,6 +25,7 @@ import {
   DISPLAY_MODES,
   TRAJECTORY_KINDS,
   attackTypeLabel,
+  countByAttackZone,
   countByResult,
   filterShots,
   filterShotsByAttackType,
@@ -207,16 +208,20 @@ export default function TrajectoryView({ user }) {
     () => shots.filter((s) => s.team_side === side && s.kind === kind),
     [shots, side, kind]
   );
+  const attackZoneCounts = useMemo(
+    () => countByAttackZone(filterShotsByAttackType(sideShots, attackType)),
+    [sideShots, attackType]
+  );
   const zoneShots = useMemo(
     () =>
       filterShotsByAttackType(
         filterShotsByServeType(
-          filterShotsByZone(sideShots, zone === 'all' ? [] : [zone], side),
+          filterShotsByZone(sideShots, zone === 'all' ? [] : [zone]),
           serveType
         ),
         attackType
       ),
-    [sideShots, zone, side, serveType, attackType]
+    [sideShots, zone, serveType, attackType]
   );
   const shownShots = useMemo(() => filterShots(zoneShots, hidden), [zoneShots, hidden]);
   const visibleRoster = useMemo(() => {
@@ -481,7 +486,7 @@ export default function TrajectoryView({ user }) {
               {kind === 'attack' && (
                 <>
                   <TrajectoryAttackTypeFilter value={attackType} onChange={setAttackType} />
-                  <TrajectoryZoneFilter value={zone} onChange={setZone} />
+                  <TrajectoryZoneFilter value={zone} onChange={setZone} counts={attackZoneCounts} />
                 </>
               )}
               <TrajectoryFilter

@@ -1,8 +1,18 @@
 {
-  "version": "3.28.2",
+  "version": "3.28.3",
   "releasedAt": "2027-01-01",
   "downloadUrl": "https://github.com/eduisjokxioejsdk-sudo/asul-volleyball/releases/latest",
   "notes": [
+    {
+      "version": "3.28.3",
+      "date": "2027-01-01",
+      "title": "Trajectoires : 7 zones transparentes de départ d'attaque aimantées et tri corrigé",
+      "items": [
+        "Zones de départ d'attaque en transparence sur le terrain (comme la zone de bloc) : 4, Décalée, Fixe avant, Fixe arrière, 2, 6 et 1",
+        "Aimantation automatique au point exact de chaque zone dès le 1er clic (plus besoin de regrouper manuellement les départs de flèches)",
+        "Refonte et correction du tri des attaques par poste de départ (compteurs par zone, compatible équipe 1 / équipe 2, saisie manuelle, rapport cumulé et export ZIP)"
+      ]
+    },
     {
       "version": "3.28.2",
       "date": "2027-01-01",

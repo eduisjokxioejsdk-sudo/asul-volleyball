@@ -35,6 +35,8 @@ import {
   TRAJECTORY_VERTICAL_VIEWBOX,
   TRAJECTORY_VERTICAL_VIEWBOX_STR,
   attackOriginSide,
+  attackStartZoneAt,
+  attackStartZoneRects,
   blockReboundOutcome,
   blockZoneRect,
   computeHeatmap,
@@ -234,6 +236,11 @@ function CourtSvg({
   //   • en Service : BALLE CÂBLÉE (touche le filet puis passe de l'autre côté → 3e point).
   const isServeCordKind = kind === 'serve';
   const canShowBlockZone = !isHeatmap && !readOnly && !regrouping && (kind === 'attack' || kind === 'serve');
+  const attackStartZones = useMemo(() => attackStartZoneRects('left'), []);
+  const showAttackStartZones = Boolean(
+    !isHeatmap && !readOnly && !regrouping && !start && !blockOutPending && kind === 'attack'
+  );
+  const hoveredStartZone = showAttackStartZones && hover ? attackStartZoneAt(hover, 'left') : null;
   const blockOrigin = blockOutPending
     ? attackOriginSide(blockOutPending.start)
     : attackOriginSide(start);
@@ -557,6 +564,7 @@ function CourtSvg({
       {/* Numérotation des zones (filigrane) ou badges % par zone en mode HeatMap */}
       {SIDES.map((side) =>
         ZONE_KEYS.map((zone) => {
+          if (showAttackStartZones && !isHeatmap && side === 'left') return null;
           const [depth, width] = ZONE_CELLS[zone];
           const p = toVerticalView(xyFrom(depth, width, side), flipped);
           if (!p) return null;
@@ -605,6 +613,71 @@ function CourtSvg({
             </text>
           );
         })
+      )}
+
+      {/* 7 zones transparentes de départ d'attaque (aimantation automatique au 1er clic) */}
+      {showAttackStartZones && (
+        <g className="tj-attack-start-zones" pointerEvents="none">
+          {attackStartZones.map((z) => {
+            const vRect = rectToVerticalView(z.rect, flipped);
+            const vSnap = toVerticalView(z.snap, flipped);
+            const vLbl = toVerticalView(z.labelPos, flipped);
+            if (!vRect || !vSnap || !vLbl) return null;
+            const isHovered = hoveredStartZone?.id === z.id;
+            const courtHovered = Boolean(hover);
+            const fill = isHovered
+              ? 'rgba(200, 150, 92, 0.30)'
+              : courtHovered
+                ? 'rgba(200, 150, 92, 0.12)'
+                : 'rgba(200, 150, 92, 0.06)';
+            const stroke = isHovered ? '#f5b971' : '#c8965c';
+            const strokeOpacity = isHovered ? 0.98 : courtHovered ? 0.72 : 0.45;
+            const textColor = isHovered ? '#fef3c7' : '#f3d5a5';
+            const textOpacity = isHovered ? 0.98 : courtHovered ? 0.8 : 0.56;
+            const isMultiLine = z.lines.length > 1;
+            const fontSize = z.lines[0].length <= 2 ? 5.2 : 3.4;
+            return (
+              <g key={z.id} data-start-zone={z.id}>
+                <rect
+                  x={vRect.x}
+                  y={vRect.y}
+                  width={vRect.w}
+                  height={vRect.h}
+                  fill={fill}
+                  stroke={stroke}
+                  strokeOpacity={strokeOpacity}
+                  strokeWidth={isHovered ? 0.9 : 0.5}
+                  strokeDasharray={isHovered ? undefined : '2.2 1.6'}
+                />
+                <circle
+                  cx={vSnap.x}
+                  cy={vSnap.y}
+                  r={isHovered ? 1.5 : 1.05}
+                  fill={stroke}
+                  fillOpacity={isHovered ? 0.95 : courtHovered ? 0.65 : 0.38}
+                />
+                <text
+                  x={vLbl.x}
+                  y={isMultiLine ? vLbl.y - 1.7 : vLbl.y + (fontSize * 0.35)}
+                  textAnchor="middle"
+                  fontSize={fontSize}
+                  fontWeight="800"
+                  letterSpacing="0.3"
+                  fill={textColor}
+                  opacity={textOpacity}
+                >
+                  {isMultiLine
+                    ? z.lines.map((line, li) => (
+                        <tspan key={line} x={vLbl.x} dy={li === 0 ? 0 : 4.1}>
+                          {line}
+                        </tspan>
+                      ))
+                    : z.lines[0]}
+                </text>
+              </g>
+            );
+          })}
+        </g>
       )}
 
       {/* En-tête du terrain (en haut) : type de frappe à gauche · camp adverse en haut à droite */}
@@ -715,6 +788,18 @@ function CourtSvg({
           </g>
         );
       })}
+
+      {/* Cible d'aimantation de la zone de départ survolée (au-dessus des flèches) */}
+      {showAttackStartZones && hoveredStartZone && (() => {
+        const vSnap = toVerticalView(hoveredStartZone.snap, flipped);
+        if (!vSnap) return null;
+        return (
+          <g className="tj-start-snap-target" pointerEvents="none">
+            <circle cx={vSnap.x} cy={vSnap.y} r="3.4" fill="rgba(245, 185, 113, 0.24)" stroke="#f5b971" strokeWidth="0.7" />
+            <circle cx={vSnap.x} cy={vSnap.y} r="1.9" fill="var(--accent)" stroke="#151311" strokeWidth="0.45" />
+          </g>
+        );
+      })()}
 
       {/* Aperçu en direct du regroupement */}
       {!isHeatmap && regrouping && regroupHover && vRegroupHover && hasSelection && (
@@ -942,6 +1027,7 @@ export default function TrajectoryCourt({
   const uid = String(useId() || 'tj').replace(/[^a-zA-Z0-9]/g, '');
   const markerId = `tjm-${uid}`;
   const [start, setStart] = useState(null);
+  const [startZoneName, setStartZoneName] = useState(null);
   const [hover, setHover] = useState(null);
   const [expanded, setExpanded] = useState(false);
   const [zoomScale, setZoomScale] = useState(1);
@@ -1086,6 +1172,7 @@ export default function TrajectoryCourt({
   const startRegroup = useCallback(() => {
     if (!canRegroup || selectedIndexes.length === 0) return;
     setStart(null);
+    setStartZoneName(null);
     setHover(null);
     setSelection(null);
     setRegroupHover(null);
@@ -1103,6 +1190,7 @@ export default function TrajectoryCourt({
 
   useEffect(() => {
     setStart(null);
+    setStartZoneName(null);
     setHover(null);
     clearSelection();
   }, [kind, player?.number, displayMode, clearSelection]);
@@ -1125,6 +1213,7 @@ export default function TrajectoryCourt({
         }
         if (start) {
           setStart(null);
+          setStartZoneName(null);
           setHover(null);
           return;
         }
@@ -1204,13 +1293,16 @@ export default function TrajectoryCourt({
   const handlePick = (point) => {
     if (readOnly || typeof onComplete !== 'function') return;
     if (!start) {
-      setStart(point);
+      const zoneHit = kind === 'attack' ? attackStartZoneAt(point, 'left') : null;
+      setStart(zoneHit ? { ...zoneHit.snap } : point);
+      setStartZoneName(zoneHit ? zoneHit.label : null);
       setHover(null);
       return;
     }
     const from = start;
     const outcome = landingOutcome(from, point, kind);
     setStart(null);
+    setStartZoneName(null);
     setHover(null);
     onComplete(from, point, outcome);
   };
@@ -1271,7 +1363,15 @@ export default function TrajectoryCourt({
       return;
     }
 
-    // 3. Mode annotation : clic direct sur une flèche (hors tracé en cours) = sélection/désélection.
+    // 3. Mode annotation : clic dans une zone de départ d'attaque transparente
+    //    (hors sélection active) démarre directement la nouvelle flèche aimantée,
+    //    même si plusieurs flèches partent déjà du même point.
+    if (!start && kind === 'attack' && selectedIndexes.length === 0 && attackStartZoneAt(point, 'left')) {
+      handlePick(point);
+      return;
+    }
+
+    // 3b. Mode annotation : clic direct sur une flèche (hors tracé en cours) = sélection/désélection.
     if (!start && hitIdx !== null) {
       toggleShotIndex(hitIdx);
       return;
@@ -1361,12 +1461,12 @@ export default function TrajectoryCourt({
       {!readOnly && start && !blockOutPending && (
         <div className="tj-card-action-row">
           <span className="tj-drawing-badge">
-            Départ posé · cliquez l’impact
+            {startZoneName ? `Départ : ${startZoneName} · cliquez l’impact` : 'Départ posé · cliquez l’impact'}
           </span>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => { setStart(null); setHover(null); }}
+            onClick={() => { setStart(null); setStartZoneName(null); setHover(null); }}
             title="Annuler le point de départ (Échap)"
           >
             Annuler

@@ -865,29 +865,138 @@ export function updateSelectedShotsAttackType(allShots, targets, attackType) {
 }
 
 export const ATTACK_START_ZONES = [
-  { id: '4', label: '4 — avant gauche' },
-  { id: '3', label: '3 — avant centre' },
-  { id: '2', label: '2 — avant droit' },
-  { id: 'arriere', label: 'Arrière (5, 6, 1, 7, 8, 9)' },
+  { id: '4', label: '4 — avant gauche', short: '4', lines: ['4'] },
+  { id: 'decalee', label: 'Décalée', short: 'Déc.', lines: ['DÉC.'] },
+  { id: 'fixe_avant', label: 'Fixe avant', short: 'Fixe av.', lines: ['FIXE', 'AV.'] },
+  { id: 'fixe_arriere', label: 'Fixe arrière', short: 'Fixe ar.', lines: ['FIXE', 'AR.'] },
+  { id: '2', label: '2 — avant droit', short: '2', lines: ['2'] },
+  { id: '6', label: '6 — arrière centre', short: '6', lines: ['6'] },
+  { id: '1', label: '1 — arrière droit', short: '1', lines: ['1'] },
 ];
 
-export function attackZone(start, side = 'home') {
-  if (!start || !Number.isFinite(start.x) || !Number.isFinite(start.y)) return null;
-  const depth = side === 'away' ? (RIGHT_X - start.x) / U : (start.x - LEFT_X) / U;
-  const width = side === 'away' ? M - (start.y - FREE) / U : (start.y - FREE) / U;
-  if (depth >= M - ATTACK_M) {
-    if (width < M / 3) return '4';
-    if (width < (M / 3) * 2) return '3';
-    return '2';
+const FRONT_ZONE_SLOTS = [
+  { id: '4', y0: 5, y1: 23 },
+  { id: 'decalee', y0: 23, y1: 41 },
+  { id: 'fixe_avant', y0: 41, y1: 59 },
+  { id: 'fixe_arriere', y0: 59, y1: 77 },
+  { id: '2', y0: 77, y1: 95 },
+];
+
+const BACK_ZONE_SLOTS = [
+  { id: '6', y0: 35, y1: 65 },
+  { id: '1', y0: 65, y1: 95 },
+];
+
+const ATTACK_START_ZONE_BY_ID = new Map(ATTACK_START_ZONES.map((z) => [z.id, z]));
+
+/**
+ * Rectangles et points d'aimantation (snap) des 7 zones de départ d'attaque
+ * en coordonnées canoniques, côté attaquant (`fromSide = 'left'` par défaut).
+ *   • Avant (ligne des 3 m → filet) : 4, Décalée, Fixe avant, Fixe arrière, 2
+ *   • Arrière (derrière la ligne des 3 m) : 6, 1
+ */
+export function attackStartZoneRects(fromSide = 'left') {
+  const mirror = fromSide === 'right';
+  const makeZone = (id, x0, x1, y0, y1, snapX, labelX, row) => {
+    const meta = ATTACK_START_ZONE_BY_ID.get(id);
+    const midY = (y0 + y1) / 2;
+    if (mirror) {
+      const mx0 = r1(CANONICAL_SUM - x1);
+      const my0 = r1(CANONICAL_Y_SUM - y1);
+      return {
+        ...meta,
+        row,
+        rect: { x: mx0, y: my0, w: r1(x1 - x0), h: r1(y1 - y0) },
+        snap: { x: r1(CANONICAL_SUM - snapX), y: r1(CANONICAL_Y_SUM - midY) },
+        labelPos: { x: r1(CANONICAL_SUM - labelX), y: r1(CANONICAL_Y_SUM - midY) },
+      };
+    }
+    return {
+      ...meta,
+      row,
+      rect: { x: r1(x0), y: r1(y0), w: r1(x1 - x0), h: r1(y1 - y0) },
+      snap: { x: r1(snapX), y: r1(midY) },
+      labelPos: { x: r1(labelX), y: r1(midY) },
+    };
+  };
+
+  const frontX0 = NET_X - ATTACK; // 65 (ligne des 3 m)
+  const frontX1 = NET_X;          // 95 (filet)
+  const backX0 = 30;
+  const backX1 = NET_X - ATTACK;  // 65
+
+  const out = [];
+  for (const s of FRONT_ZONE_SLOTS) {
+    out.push(makeZone(s.id, frontX0, frontX1, s.y0, s.y1, 85, 75, 'front'));
   }
-  return 'arriere';
+  for (const s of BACK_ZONE_SLOTS) {
+    out.push(makeZone(s.id, backX0, backX1, s.y0, s.y1, 57, 46, 'back'));
+  }
+  return out;
 }
 
-export function filterShotsByZone(shots, zones, side = 'home') {
+/**
+ * Zone de départ d'attaque contenant `point` (pour l'aimantation au 1er clic
+ * et le survol des zones transparentes), ou `null` hors des 7 zones.
+ */
+export function attackStartZoneAt(point, fromSide = 'left') {
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  const zones = attackStartZoneRects(fromSide);
+  const mirror = fromSide === 'right';
+  for (let i = 0; i < zones.length; i += 1) {
+    const z = zones[i];
+    const rc = z.rect;
+    const inX = z.row === 'back'
+      ? (mirror ? point.x > rc.x && point.x <= rc.x + rc.w : point.x >= rc.x && point.x < rc.x + rc.w)
+      : (point.x >= rc.x && point.x <= rc.x + rc.w);
+    if (!inX) continue;
+    const isLastEdge = z.id === '2' || z.id === '1';
+    const inY = mirror
+      ? (isLastEdge ? point.y >= rc.y && point.y <= rc.y + rc.h : point.y > rc.y && point.y <= rc.y + rc.h)
+      : (isLastEdge ? point.y >= rc.y && point.y <= rc.y + rc.h : point.y >= rc.y && point.y < rc.y + rc.h);
+    if (inY) return z;
+  }
+  return null;
+}
+
+/**
+ * Poste de départ d'une attaque déduit directement de la moitié réelle du point
+ * `start` (fonctionne aussi bien pour l'équipe 1 que l'équipe 2, en saisie
+ * manuelle verticale ou depuis un import DataVolley).
+ */
+export function attackZone(start) {
+  if (!start || !Number.isFinite(start.x) || !Number.isFinite(start.y)) return null;
+  const fromRight = attackOriginSide(start) === 'right';
+  const depth = fromRight ? (RIGHT_X - start.x) / U : (start.x - LEFT_X) / U;
+  const width = fromRight ? M - (start.y - FREE) / U : (start.y - FREE) / U;
+  if (depth >= M - ATTACK_M) {
+    if (width < 1.8) return '4';
+    if (width < 3.6) return 'decalee';
+    if (width < 5.4) return 'fixe_avant';
+    if (width < 7.2) return 'fixe_arriere';
+    return '2';
+  }
+  if (width >= 6) return '1';
+  if (width >= 3) return '6';
+  return 'autre';
+}
+
+export function countByAttackZone(shots) {
+  const out = {};
+  for (const z of ATTACK_START_ZONES) out[z.id] = 0;
+  for (const shot of shots || []) {
+    if (shot?.kind !== 'attack') continue;
+    const z = attackZone(shot.start);
+    if (z && out[z] != null) out[z] += 1;
+  }
+  return out;
+}
+
+export function filterShotsByZone(shots, zones) {
   const wanted = new Set(zones || []);
   const list = shots || [];
   if (wanted.size === 0) return list;
-  return list.filter((shot) => shot.kind !== 'attack' || wanted.has(attackZone(shot.start, side)));
+  return list.filter((shot) => shot.kind !== 'attack' || wanted.has(attackZone(shot.start)));
 }
 
 export function filterShotsByServeType(shots, serveType = 'all') {

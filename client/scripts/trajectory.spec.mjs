@@ -6,6 +6,7 @@
 import {
   ARC_BULGE,
   ATTACK_RESULT_IDS,
+  ATTACK_START_ZONES,
   ATTACK_TYPES,
   BLOCK_REBOUND_OPPONENT_RESULTS,
   BLOCK_REBOUND_RESULTS,
@@ -22,16 +23,21 @@ import {
   TRAJECTORY_VERTICAL_VIEWBOX,
   TRAJECTORY_VIEWBOX,
   arcPath,
+  attackStartZoneAt,
+  attackStartZoneRects,
   attackTypeLabel,
+  attackZone,
   blockReboundOutcome,
   blockZoneRect,
   computeHeatmap,
   computeZoomViewBox,
+  countByAttackZone,
   countByResult,
   emptyCounts,
   filterShots,
   filterShotsByAttackType,
   filterShotsByServeType,
+  filterShotsByZone,
   fromVerticalView,
   isFeintShot,
   isPointInBlockZone,
@@ -349,6 +355,27 @@ const zoomedClick = svgPointFromEvent(
   z2
 );
 check('clic au centre d’un terrain zoomé 2x centré = toujours centre du filet (95 ; 50)', zoomedClick.x === 95 && zoomedClick.y === 50);
+
+console.log('\n== 7 zones transparentes de départ d’attaque & aimantation ==');
+const startZones = attackStartZoneRects('left');
+check('7 zones de départ exactes (4, Décalée, Fixe avant, Fixe arrière, 2, 6, 1)', ATTACK_START_ZONES.map((z) => z.id).join(',') === '4,decalee,fixe_avant,fixe_arriere,2,6,1' && startZones.length === 7);
+for (const z of startZones) {
+  const hitCenter = attackStartZoneAt({ x: z.rect.x + z.rect.w / 2, y: z.rect.y + z.rect.h / 2 }, 'left');
+  const classifiedSnap = attackZone(z.snap);
+  check(`zone ${z.id} : hit et snap cohérents`, hitCenter?.id === z.id && classifiedSnap === z.id, `hit=${hitCenter?.id} class=${classifiedSnap}`);
+}
+check('clic hors des 7 zones (zone 5 arrière gauche) -> null (placement libre)', attackStartZoneAt({ x: 45, y: 15 }, 'left') === null);
+const awayManualShots = [
+  { team_side: 'away', kind: 'attack', start: startZones.find((z) => z.id === '4').snap, end: { x: 150, y: 20 }, result: '#' },
+  { team_side: 'away', kind: 'attack', start: startZones.find((z) => z.id === 'fixe_avant').snap, end: { x: 150, y: 50 }, result: '+' },
+  { team_side: 'away', kind: 'attack', start: startZones.find((z) => z.id === '6').snap, end: { x: 150, y: 50 }, result: '0' },
+  { team_side: 'away', kind: 'attack', start: { x: 105, y: 86 }, end: { x: 40, y: 20 }, result: '#' }, // DataVolley away zone 4 (moitié droite)
+];
+check('tri par poste fonctionne aussi pour équipe 2 (saisie manuelle + DataVolley)', filterShotsByZone(awayManualShots, ['4']).length === 2);
+check('tri Fixe avant isole la fixe avant', filterShotsByZone(awayManualShots, ['fixe_avant']).length === 1);
+check('tri 6 isole la pipe arrière centre', filterShotsByZone(awayManualShots, ['6']).length === 1);
+const zCounts = countByAttackZone(awayManualShots);
+check('countByAttackZone compte exactement chaque zone', zCounts['4'] === 2 && zCounts.fixe_avant === 1 && zCounts['6'] === 1 && zCounts['1'] === 0);
 
 const zone = normalizeRect({ x: 40, y: 30 }, { x: 10, y: 60 });
 const flecheDroite = { start: { x: 0, y: 40 }, end: { x: 100, y: 40 }, result: '#' };
